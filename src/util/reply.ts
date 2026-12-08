@@ -1,8 +1,8 @@
-import {
+import type {
   ChatInputCommandInteraction,
   MessageContextMenuCommandInteraction,
-  MessageFlags,
 } from "discord.js";
+import { MessageFlags } from "discord.js";
 
 export const reply = async (
   interaction:
@@ -10,7 +10,9 @@ export const reply = async (
     | MessageContextMenuCommandInteraction,
   content: string,
 ) => {
-  if (interaction.replied || interaction.deferred) {
+  if (interaction.deferred && !interaction.replied) {
+    await interaction.editReply({ content });
+  } else if (interaction.replied) {
     await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
   } else {
     await interaction.reply({ content, flags: MessageFlags.Ephemeral });

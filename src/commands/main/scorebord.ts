@@ -1,12 +1,14 @@
 import {
+  ApplicationCommandType,
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types";
-import { generateScoreboardEmbed } from "../../util/scoreboard-utils";
+import type { SlashCommand } from "../../types.js";
+import { generateScoreboardEmbed } from "../../util/scoreboard-utils.js";
 
 const command: SlashCommand = {
+  type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("scorebord")
     .setDescription("Lijst van alle categorieën met de totale score")

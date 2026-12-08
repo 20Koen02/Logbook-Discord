@@ -6,7 +6,7 @@ import {
   unique,
   index,
 } from "drizzle-orm/sqlite-core"; // added index
-import { createId } from "../util/util";
+import { createId } from "../util/util.js";
 
 export const guilds = sqliteTable("guilds", {
   id: text().primaryKey(), // discord guild id

@@ -1,26 +1,11 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1
 
 ########################
-# base: node + system deps + yarn
+# base: node + yarn
 ########################
-FROM node:22-slim AS base
+FROM node:26-slim AS base
 WORKDIR /usr/src/app
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential \
-        fontconfig \
-        python3 \
-        pkg-config \
-        libcairo2-dev \
-        libpango1.0-dev \
-        libjpeg-dev \
-        libgif-dev \
-        librsvg2-dev \
-    && rm -rf /var/lib/apt/lists/* \
-    && corepack enable
-
-COPY fonts/ /usr/local/share/fonts/truetype/custom/
-RUN fc-cache -f
+RUN npm install --global @yarnpkg/cli-dist@4.19.0
 
 ########################
 # deps: install once, cacheable
@@ -28,51 +13,41 @@ RUN fc-cache -f
 FROM base AS deps
 
 COPY package.json yarn.lock .yarnrc.yml ./
-# COPY .yarn/ .yarn/
 
 # Use BuildKit cache for Yarn's global cache
-RUN --mount=type=cache,id=yarn-cache,target=/usr/local/share/.cache/yarn \
+RUN --mount=type=cache,id=yarn-cache,target=/root/.yarn/berry/cache \
     yarn install --immutable
 
 ########################
 # builder: compile app
 ########################
-FROM base AS builder
-
-# Reuse node_modules from deps layer
-COPY --from=deps /usr/src/app/node_modules ./node_modules
-COPY . .
+FROM deps AS builder
+COPY src/ ./src/
+COPY tsconfig.json tsconfig.build.json ./
 
 RUN yarn build
 
 ########################
 # prod-deps: prune to production only
 ########################
-FROM base AS prod-deps
-
-ENV NODE_ENV=production
-
-# Copy manifests and yarn metadata
-COPY package.json yarn.lock .yarnrc.yml ./
-# COPY .yarn/ .yarn/
-
-# Production-only install.
-# Native modules like `canvas` need their install/build scripts in the runtime
-# dependency layer, otherwise Vega cannot create a headless canvas in Docker.
-RUN --mount=type=cache,id=yarn-cache,target=/usr/local/share/.cache/yarn \
-    yarn install --immutable
+FROM deps AS prod-deps
+RUN --mount=type=cache,id=yarn-cache,target=/root/.yarn/berry/cache \
+    yarn workspaces focus --all --production
 
 ########################
 # runtime: production
 ########################
-FROM base AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /usr/src/app
 ENV NODE_ENV=production
 
 # Only what's needed to run
 COPY --chown=node:node --from=prod-deps /usr/src/app/node_modules ./node_modules
 COPY --chown=node:node --from=builder   /usr/src/app/dist         ./dist
-COPY --chown=node:node package.json .
+COPY --chown=node:node package.json LICENSE ./
+COPY --chown=node:node fonts/ ./fonts/
+RUN mkdir logs && chown node:node /usr/src/app logs
+USER node
 
 # Prefer running Node directly so Yarn isn't needed at runtime.
-CMD ["node", "dist/src/index.js"]
+CMD ["node", "--enable-source-maps", "dist/index.js"]

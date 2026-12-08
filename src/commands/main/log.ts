@@ -1,22 +1,26 @@
 import {
+  ApplicationCommandType,
   EmbedBuilder,
   InteractionContextType,
+  type Message,
+  MessageFlags,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types";
-import { logs } from "../../db/schema";
-import { checkGuildOk } from "../../util/check-guild";
-import { getThemeColor } from "../../util/util";
-import { mutateScoreboard } from "../../util/scoreboard-utils";
+import type { SlashCommand } from "../../types.js";
+import { logs } from "../../db/schema.js";
+import { checkGuildOk } from "../../util/check-guild.js";
+import { getThemeColor } from "../../util/util.js";
+import { mutateScoreboard } from "../../util/scoreboard-utils.js";
 import {
   searchAutocomplete,
   executeGetCategoryAndSubcategory,
-} from "../../util/category-utils";
+} from "../../util/category-utils.js";
 import { stripIndents } from "common-tags";
-import { reply } from "../../util/reply";
-import { logger } from "../../logger";
+import { reply } from "../../util/reply.js";
+import { logger } from "../../logger.js";
 
 const command: SlashCommand = {
+  type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("log")
     .setDescription("Voeg een gebeurtenis toe aan het logboek")
@@ -27,12 +31,13 @@ const command: SlashCommand = {
         .setDescription("Bijvoorbeeld de reden of een Message Link")
         .setRequired(true),
     )
-    .addNumberOption((option) =>
+    .addIntegerOption((option) =>
       option
         .setName("aantal")
         .setDescription("Hoeveel moet ik aan het logboek toevoegen?")
         .setRequired(true)
-        .setMinValue(1),
+        .setMinValue(1)
+        .setMaxValue(1_000_000_000),
     )
     .addStringOption((option) =>
       option
@@ -50,7 +55,7 @@ const command: SlashCommand = {
     }
 
     const reason = interaction.options.getString("bewijs", true);
-    let amount = interaction.options.getNumber("aantal", true);
+    const amount = interaction.options.getInteger("aantal", true);
     const search = interaction.options.getString("zoeken");
 
     if (["[object Object]", "undefined", "null", "NaN", ""].includes(reason)) {
@@ -69,14 +74,7 @@ const command: SlashCommand = {
       return;
     }
 
-    if (!Number.isFinite(amount)) {
-      await reply(interaction, "Geef een geldig aantal op");
-      return;
-    }
-
-    amount = Math.floor(amount);
-
-    if (amount < 1 || amount > 1_000_000_000) {
+    if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000_000) {
       await reply(interaction, "Geef een geldig aantal op");
       return;
     }
@@ -109,6 +107,11 @@ const command: SlashCommand = {
       guild: interaction.guild!.name,
     });
 
+    if (!interaction.replied && !interaction.deferred) {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    }
+
+    let logMessage: Message | undefined;
     try {
       const unitFormatted = subcategory.unit ? subcategory.unit + " " : "";
       const embed = new EmbedBuilder()
@@ -122,10 +125,7 @@ const command: SlashCommand = {
           text: `${category.name} › ${subcategory.name}`,
           iconURL: interaction.user.avatarURL() || undefined,
         });
-      const logMessage = await logbookChannel.send({ embeds: [embed] });
-
-      await logMessage.react("👍");
-      logMessage.react("👎");
+      logMessage = await logbookChannel.send({ embeds: [embed] });
 
       await interaction.client.db
         .insert(logs)
@@ -141,16 +141,40 @@ const command: SlashCommand = {
         .returning();
     } catch (e) {
       logger.error("Error adding log entry", e);
+      let cleanupFailed = false;
+      if (logMessage) {
+        await logMessage.delete().catch((error: unknown) => {
+          cleanupFailed = true;
+          logger.error("Error removing unsaved log message", error);
+        });
+      }
       await reply(
         interaction,
-        "Er is een fout opgetreden bij het toevoegen van de gebeurtenis!",
+        "Er is een fout opgetreden bij het toevoegen van de gebeurtenis!" +
+          (cleanupFailed
+            ? " Het geplaatste bericht is niet opgeslagen en kon niet worden verwijderd. Laat een moderator dit bericht verwijderen."
+            : ""),
       );
       return;
     }
 
-    await mutateScoreboard(interaction.client, interaction.guildId!);
+    try {
+      await reply(interaction, `Gebeurtenis toegevoegd in ${logbookChannel}!`);
+    } catch (error) {
+      logger.error("Error confirming saved log entry", error);
+    }
 
-    await reply(interaction, `Gebeurtenis toegevoegd in ${logbookChannel}!`);
+    for (const emoji of ["👍", "👎"]) {
+      await logMessage.react(emoji).catch((error: unknown) => {
+        logger.error("Error adding log reaction", error);
+      });
+    }
+
+    try {
+      await mutateScoreboard(interaction.client, interaction.guildId!);
+    } catch (error) {
+      logger.error("Error updating scoreboard after adding log entry", error);
+    }
   },
 };
 

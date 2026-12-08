@@ -1,9 +1,10 @@
 import "dotenv/config";
 import { z } from "zod";
-import { logger } from "./logger";
+import { logger } from "./logger.js";
 
 const envVariables = z.object({
-  TOKEN: z.string(),
+  TOKEN: z.string().min(1),
+  DB_FILE_NAME: z.string().min(1),
   CLIENT_ID: z.string().regex(/^\d+$/),
   NODE_ENV: z.enum(["development", "production", "test"]).default("production"),
 });

@@ -1,6 +1,11 @@
-import type { Canvas } from "canvas";
+import { GlobalFonts, type Canvas } from "canvas";
+import { fileURLToPath } from "node:url";
 import { View, parse as vegaParse } from "vega";
 import { compile, type TopLevelSpec } from "vega-lite";
+import {
+  getReportingMonthStart,
+  getReportingPeriod,
+} from "./reporting-time.js";
 
 export type GraphRow = {
   amount: number;
@@ -14,6 +19,19 @@ type GraphPoint = {
 
 export const GRAPH_FILE_NAME = "graph.png";
 const GRAPH_FONT_FAMILY = "Montserrat";
+// Preserve the old Linux tick-label font and its equal-width digits.
+const GRAPH_LABEL_FONT_FAMILY = "DejaVu Sans";
+
+for (const [file, family] of [
+  ["Montserrat-VariableFont_wght.ttf", GRAPH_FONT_FAMILY],
+  ["DejaVuSans.ttf", GRAPH_LABEL_FONT_FAMILY],
+] as const) {
+  const font = GlobalFonts.registerFromPath(
+    fileURLToPath(new URL(`../../fonts/${file}`, import.meta.url)),
+    family,
+  );
+  if (!font) throw new Error(`Could not load graph font: ${file}`);
+}
 
 const colors = {
   background: "#202225",
@@ -41,16 +59,13 @@ const DUTCH_MONTH_ABBREVIATIONS = [
   "dec",
 ] as const;
 
-export const toSqliteTimestamp = (date: Date) =>
-  date.toISOString().slice(0, 19).replace("T", " ");
-
 const toUtcIsoString = (timestamp: string) => `${timestamp.replace(" ", "T")}Z`;
 
-const getMonthTicks = (year: number, now: Date) => {
+const getMonthTicks = (year: number, currentMonth: number) => {
   const ticks: string[] = [];
 
-  for (let month = 0; month <= now.getUTCMonth(); month++) {
-    ticks.push(new Date(Date.UTC(year, month, 1)).toISOString());
+  for (let month = 0; month <= currentMonth; month++) {
+    ticks.push(getReportingMonthStart(year, month).toISOString());
   }
 
   return ticks;
@@ -89,7 +104,8 @@ const createGraphSpec = (
   startOfYear: Date,
   now: Date,
 ): TopLevelSpec => {
-  const year = startOfYear.getUTCFullYear();
+  const { year, month } = getReportingPeriod(now);
+  const ticks = getMonthTicks(year, month);
 
   return {
     $schema: "https://vega.github.io/schema/vega-lite/v6.json",
@@ -129,12 +145,13 @@ const createGraphSpec = (
         field: "date",
         type: "temporal",
         scale: {
+          type: "utc",
           domain: [startOfYear.toISOString(), now.toISOString()],
         },
         axis: {
           title: null,
-          values: getMonthTicks(year, now),
-          labelExpr: `['${DUTCH_MONTH_ABBREVIATIONS.join("','")}'][month(datum.value)]`,
+          values: ticks,
+          labelExpr: `['${DUTCH_MONTH_ABBREVIATIONS.join("','")}'][indexof([${ticks.map((tick) => Date.parse(tick)).join(",")}], toNumber(datum.value))]`,
           labelAngle: 0,
           labelColor: colors.subtleText,
           tickColor: colors.border,
@@ -171,6 +188,7 @@ const createGraphSpec = (
         strokeOpacity: 1,
       },
       axis: {
+        labelFont: GRAPH_LABEL_FONT_FAMILY,
         labelFontSize: 32,
         titleFont: GRAPH_FONT_FAMILY,
         titleFontSize: 32,

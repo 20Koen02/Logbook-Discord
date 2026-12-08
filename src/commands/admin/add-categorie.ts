@@ -1,18 +1,20 @@
 import {
+  ApplicationCommandType,
   InteractionContextType,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types";
-import { capitalize, toKebabCase } from "../../util/util";
+import type { SlashCommand } from "../../types.js";
+import { capitalize, toKebabCase } from "../../util/util.js";
 import { and, eq } from "drizzle-orm";
-import { checkGuildOk } from "../../util/check-guild";
-import { categories, subcategories } from "../../db/schema";
-import { mutateScoreboard } from "../../util/scoreboard-utils";
-import { reply } from "../../util/reply";
-import { logger } from "../../logger";
+import { checkGuildOk } from "../../util/check-guild.js";
+import { categories, subcategories } from "../../db/schema.js";
+import { mutateScoreboard } from "../../util/scoreboard-utils.js";
+import { reply } from "../../util/reply.js";
+import { logger } from "../../logger.js";
 
 const command: SlashCommand = {
+  type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("add-categorie")
     .setDescription("Voeg een categorie en subcategorie toe aan het logboek")
@@ -90,7 +92,8 @@ const command: SlashCommand = {
       addedCategory = true;
     }
 
-    if (categoriesResult.length === 0) return;
+    const [selectedCategory] = categoriesResult;
+    if (!selectedCategory) return;
 
     const subcategory = interaction.options.getString("subcategorie", true);
     const subcategoryName = capitalize(subcategory);
@@ -101,7 +104,7 @@ const command: SlashCommand = {
         .insert(subcategories)
         .values({
           guild: interaction.guildId!,
-          category: categoriesResult[0].id,
+          category: selectedCategory.id,
           value: subcategoryValue,
           name: subcategoryName,
         })
@@ -118,7 +121,7 @@ const command: SlashCommand = {
     let message = addedCategory
       ? `De categorie ${categoryName} (${categoryValue}) is toegevoegd\n`
       : "";
-    message += `De subcategorie ${subcategoryName} (${subcategoryValue}) is toegevoegd aan de categorie ${categoriesResult[0].name} (${categoriesResult[0].value})`;
+    message += `De subcategorie ${subcategoryName} (${subcategoryValue}) is toegevoegd aan de categorie ${selectedCategory.name} (${selectedCategory.value})`;
 
     await reply(interaction, message);
     await mutateScoreboard(interaction.client, interaction.guildId!);

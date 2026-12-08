@@ -1,6 +1,6 @@
 import { createLogger, format, transports } from "winston";
 
-function rest(info) {
+function rest(info: Record<string, unknown>) {
   return JSON.stringify(
     Object.assign({}, info, {
       timestamp: undefined,

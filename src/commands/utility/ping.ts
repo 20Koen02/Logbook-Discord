@@ -1,8 +1,13 @@
-import { MessageFlags, SlashCommandBuilder } from "discord.js";
-import type { SlashCommand } from "../../types";
+import {
+  ApplicationCommandType,
+  MessageFlags,
+  SlashCommandBuilder,
+} from "discord.js";
+import type { SlashCommand } from "../../types.js";
 import { stripIndents } from "common-tags";
 
 const command: SlashCommand = {
+  type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("ping")
     .setDescription("Ping the bot"),
@@ -12,7 +17,7 @@ const command: SlashCommand = {
       withResponse: true,
       flags: MessageFlags.Ephemeral,
     });
-    interaction.editReply(stripIndents`
+    await interaction.editReply(stripIndents`
       🏓 Pong!
       Roundtrip: ${sent.resource!.message!.createdTimestamp - interaction.createdTimestamp} ms
       `);

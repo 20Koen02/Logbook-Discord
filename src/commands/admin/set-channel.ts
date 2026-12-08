@@ -1,13 +1,15 @@
 import {
+  ApplicationCommandType,
   InteractionContextType,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types";
-import { guilds } from "../../db/schema";
-import { reply } from "../../util/reply";
+import type { SlashCommand } from "../../types.js";
+import { guilds } from "../../db/schema.js";
+import { reply } from "../../util/reply.js";
 
 const command: SlashCommand = {
+  type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("set-channel")
     .setDescription(

@@ -1,18 +1,18 @@
+import type { Message } from "discord.js";
 import {
   Events,
   type GuildTextBasedChannel,
-  Message,
   type OmitPartialGroupDMChannel,
   type PartialMessage,
   type ReadonlyCollection,
   type Snowflake,
 } from "discord.js";
-import type { BotEvent } from "../types";
-import { guilds, logs } from "../db/schema";
-import { eq } from "drizzle-orm";
-import { mutateScoreboard } from "../util/scoreboard-utils";
+import type { BotEvent } from "../types.js";
+import { logs } from "../db/schema.js";
+import { and, eq, inArray } from "drizzle-orm";
+import { mutateScoreboard } from "../util/scoreboard-utils.js";
 
-const event: BotEvent = {
+const event: BotEvent<Events.MessageBulkDelete> = {
   name: Events.MessageBulkDelete,
   execute: async (
     messages: ReadonlyCollection<
@@ -21,35 +21,19 @@ const event: BotEvent = {
     >,
     channel: GuildTextBasedChannel,
   ) => {
-    const guildsResult = await channel.client.db
-      .select()
-      .from(guilds)
-      .where(eq(guilds.id, channel.guildId));
+    if (!messages.size) return;
 
-    if (!guildsResult.length || !guildsResult[0].log_channel) return;
+    const deleted = await channel.client.db
+      .delete(logs)
+      .where(
+        and(
+          eq(logs.guild, channel.guildId),
+          inArray(logs.log_message, [...messages.keys()]),
+        ),
+      )
+      .returning();
 
-    const logbookChannel = await channel.client.channels.fetch(
-      guildsResult[0].log_channel,
-    );
-
-    if (!logbookChannel) return;
-    if (!logbookChannel.isSendable()) return;
-
-    if (channel.id !== logbookChannel.id) return;
-
-    let mutated = false;
-
-    // Messages are in the logbook channel, delete them from the database if they exists
-    for (const message of messages.values()) {
-      const deleted = await message.client.db
-        .delete(logs)
-        .where(eq(logs.log_message, message.id))
-        .returning();
-
-      if (deleted.length) mutated = true;
-    }
-
-    if (mutated) await mutateScoreboard(channel.client, channel.guildId);
+    if (deleted.length) await mutateScoreboard(channel.client, channel.guildId);
   },
 };
 

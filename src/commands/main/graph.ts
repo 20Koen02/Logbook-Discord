@@ -1,25 +1,27 @@
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import {
+  ApplicationCommandType,
   AttachmentBuilder,
   InteractionContextType,
   SlashCommandBuilder,
 } from "discord.js";
-import { logs } from "../../db/schema";
-import { logger } from "../../logger";
-import type { SlashCommand } from "../../types";
+import { logs } from "../../db/schema.js";
+import { logger } from "../../logger.js";
+import type { SlashCommand } from "../../types.js";
 import {
   executeGetCategoryAndSubcategory,
   searchAutocomplete,
-} from "../../util/category-utils";
-import { checkGuildOk } from "../../util/check-guild";
+} from "../../util/category-utils.js";
+import { checkGuildOk } from "../../util/check-guild.js";
+import { GRAPH_FILE_NAME, renderGraph } from "../../util/graph-utils.js";
+import { reply } from "../../util/reply.js";
 import {
-  GRAPH_FILE_NAME,
-  renderGraph,
+  getReportingPeriod,
   toSqliteTimestamp,
-} from "../../util/graph-utils";
-import { reply } from "../../util/reply";
+} from "../../util/reporting-time.js";
 
 const command: SlashCommand = {
+  type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("graph")
     .setDescription("Toon een YTD grafiek voor een subcategorie")
@@ -51,8 +53,7 @@ const command: SlashCommand = {
     if (!result) return;
 
     const { category, subcategory } = result;
-    const now = new Date();
-    const startOfYear = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+    const { startOfYear, now } = getReportingPeriod();
 
     const data = await interaction.client.db
       .select({

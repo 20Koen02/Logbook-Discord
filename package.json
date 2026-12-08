@@ -5,43 +5,50 @@
   "main": "dist/index.js",
   "scripts": {
     "start:dev": "tsx watch src/bot.ts",
-    "build": "rimraf ./dist && tsc",
-    "start": "node dist/src/index.js",
-    "format": "prettier --write src",
-    "lint": "prettier --check src && eslint src",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "start": "node --enable-source-maps dist/index.js",
+    "format": "oxfmt --write .",
+    "lint": "oxfmt --check . && oxlint",
     "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio"
   },
   "author": "Koen02",
-  "license": "LGPL-3.0",
+  "license": "MIT",
   "devDependencies": {
-    "@eslint/js": "^9.33.0",
     "@types/common-tags": "^1.8.4",
-    "drizzle-kit": "^0.31.4",
-    "eslint": "^9.33.0",
-    "eslint-config-prettier": "^10.1.8",
-    "globals": "^16.3.0",
-    "prettier": "^3.6.2",
-    "prettier-eslint": "^16.4.2",
-    "rimraf": "^6.0.1",
-    "tsx": "^4.20.4",
-    "typescript": "^5.9.2",
-    "typescript-eslint": "^8.40.0"
+    "@types/node": "^26.6.11",
+    "drizzle-kit": "^0.31.11",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "tsx": "^4.23.15",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@libsql/client": "^0.15.12",
-    "@paralleldrive/cuid2": "^2.2.2",
-    "canvas": "^3.2.3",
+    "@libsql/client": "^0.18.0",
+    "@paralleldrive/cuid2": "^3.3.0",
+    "canvas": "npm:@napi-rs/canvas@^1.2.1",
     "common-tags": "^1.8.2",
-    "discord.js": "^14.22.0",
-    "dotenv": "^17.2.1",
-    "drizzle-orm": "^0.44.4",
-    "reflect-metadata": "^0.2.2",
-    "vega": "^5.33.1",
-    "vega-lite": "^5.23.0",
-    "winston": "^3.17.0",
-    "zod": "^4.0.17"
+    "discord.js": "^14.28.1",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
+    "vega": "^6.4.0",
+    "vega-lite": "^6.5.0",
+    "winston": "^3.19.0",
+    "zod": "^4.6.7"
   },
-  "packageManager": "yarn@4.9.2"
+  "packageManager": "yarn@4.19.0",
+  "resolutions": {
+    "@esbuild-kit/esm-loader": "npm:tsx@^4.23.15"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26 <27"
+  }
 }

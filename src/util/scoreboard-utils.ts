@@ -1,13 +1,16 @@
-import { Client, EmbedBuilder } from "discord.js";
-import { getThemeColor } from "./util";
-import { categories, guilds, logs, subcategories } from "../db/schema";
-import { eq, sum } from "drizzle-orm";
+import type { Client } from "discord.js";
+import { EmbedBuilder } from "discord.js";
+import { getThemeColor } from "./util.js";
+import { categories, guilds, logs, subcategories } from "../db/schema.js";
+import { and, eq, gte, lte, sum } from "drizzle-orm";
 import { stripIndents } from "common-tags";
+import { getReportingPeriod, toSqliteTimestamp } from "./reporting-time.js";
 
 export async function generateScoreboardEmbed(
   client: Client,
   guildId: string,
 ): Promise<EmbedBuilder> {
+  const { year, startOfYear, now } = getReportingPeriod();
   const categoryNames = await client.db
     .select({ name: categories.name })
     .from(categories)
@@ -22,7 +25,15 @@ export async function generateScoreboardEmbed(
     .from(categories)
     .where(eq(categories.guild, guildId))
     .leftJoin(subcategories, eq(categories.id, subcategories.category))
-    .leftJoin(logs, eq(subcategories.id, logs.subcategory))
+    .leftJoin(
+      logs,
+      and(
+        eq(subcategories.id, logs.subcategory),
+        eq(logs.guild, guildId),
+        gte(logs.created_at, toSqliteTimestamp(startOfYear)),
+        lte(logs.created_at, toSqliteTimestamp(now)),
+      ),
+    )
     .groupBy(subcategories.category, subcategories.name);
 
   const categoryMap = new Map<
@@ -42,7 +53,7 @@ export async function generateScoreboardEmbed(
 
   const embed = new EmbedBuilder()
     .setColor(getThemeColor())
-    .setTitle("Stand Scoreboard Logboek");
+    .setTitle(`Stand Scoreboard Logboek ${year}`);
 
   for (const categoryName of categoryNames) {
     const subcategoriesForCategory = categoryMap.get(categoryName.name);
@@ -67,13 +78,13 @@ export async function generateScoreboardEmbed(
 }
 
 export async function mutateScoreboard(client: Client, guildId: string) {
-  const guildsResult = await client.db
+  const [guild] = await client.db
     .select()
     .from(guilds)
     .where(eq(guilds.id, guildId));
 
-  if (!guildsResult.length) return;
-  const { scoreboard_message, log_channel } = guildsResult[0];
+  if (!guild) return;
+  const { scoreboard_message, log_channel } = guild;
   if (!scoreboard_message || !log_channel) return;
 
   const channel = await client.channels.fetch(log_channel);

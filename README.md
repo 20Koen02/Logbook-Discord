@@ -1,53 +1,57 @@
 # Logbook Discord Bot
 
-Logbook Discord is a simple bot designed to help manage and log activities in your Discord server.
+Discord bot for logging community events by category, with scoreboards and graphs.
 
-## Features
+## Logbook rules
 
-- Set up activity categories and subcategories as an administrator.
-- Let users log events in these categories.
-- Maintain a scoreboard. Tallying up the amount of events in each category.
-- Let administrators delete events.
+- Amounts must be positive whole numbers, up to 1,000,000,000. Fractional input is rejected.
+- A log is successful when its database entry and Discord message exist. Failed reactions or scoreboard updates do not undo it.
+- Thumbs-down votes inform moderation; they do not automatically remove an entry. When a moderator deletes a log message, individually or in bulk, its entry is removed from the totals, including after a channel change.
+- Scoreboards, rankings, and graphs use the current Europe/Amsterdam calendar year through the present. Entries use their recording time, and previous years remain stored. Persistent scoreboards refresh at New Year.
+- Removing a subcategory requires confirmation showing its entry count across all years. Confirmation permanently deletes that history; cancellation or timeout deletes nothing. Existing Discord messages remain visible.
 
-## Installation
+## Setup
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/20Koen02/Logbook-Discord.git
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Set up your `.env` file with your bot token, client id and other configurations.
+Requires Node.js 26 LTS and Yarn 4.19.0 (pinned in `package.json`).
+
+```bash
+yarn install --immutable
+cp example.env .env
+```
+
+Set `TOKEN`, `CLIENT_ID`, and `DB_FILE_NAME` in `.env`, then initialize the database
+and start the development bot:
+
+```bash
+yarn db:push
+yarn start:dev
+```
 
 ## Development
 
-Start the bot with:
-
 ```bash
-npm run db:push
-npm run start:dev
+yarn check-types
+yarn lint          # Oxfmt formatting check and Oxlint
+yarn format        # Apply formatting
+yarn test          # Run Vitest once
+yarn test:watch    # Run Vitest in watch mode
 ```
 
-Invite the bot to your server and configure it as needed.
+Source lives in `src/`, with commands in `src/commands/` and events in `src/events/`.
+Use `.js` extensions in local imports for native ESM compatibility.
+
+Unit tests belong in `tests/**/*.test.ts` and run in Node. An empty suite is allowed.
 
 ## Deployment
 
-To deploy the bot, run:
-
 ```bash
-npm run db:push
-npm run build
-npm run start
+yarn build
+yarn start
 ```
 
-Invite the bot to your server and configure it as needed.
-
-## Contributing
-
-Feel free to submit issues or pull requests to improve the project.
+Docker Compose configuration is in `docker-compose.yml`. The container runs as UID
+1000; its mounted `.env` must be readable and database and logs must be writable.
 
 ## License
 
-This project is licensed under the LGPL-3.0 License.
+[MIT](LICENSE).

@@ -5,6 +5,10 @@ node_modules
 coverage
 dist
 *.log
+.env
+.env.*
+logs
+.yarn
 
 local.db
 production.db

@@ -4,19 +4,21 @@ import {
   categories,
   type Subcategories,
   subcategories,
-} from "../db/schema";
-import {
+} from "../db/schema.js";
+import type {
   ChatInputCommandInteraction,
+  StringSelectMenuInteraction,
+  AutocompleteInteraction,
+} from "discord.js";
+import {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   ActionRowBuilder,
-  StringSelectMenuInteraction,
   ComponentType,
-  AutocompleteInteraction,
   type CacheType,
   MessageFlags,
 } from "discord.js";
-import { reply } from "./reply";
+import { reply } from "./reply.js";
 
 export const executeGetCategoryAndSubcategory = async (
   interaction: ChatInputCommandInteraction,
@@ -27,16 +29,20 @@ export const executeGetCategoryAndSubcategory = async (
 
   if (search) {
     const subcategoryResult = await getSubcategoryById(interaction, search);
-    if (subcategoryResult.length === 0) {
+    subcategory = subcategoryResult[0];
+    if (!subcategory) {
       await reply(interaction, "Subcategorie niet gevonden!");
       return;
     }
-    subcategory = subcategoryResult[0];
     const categoryResult = await getCategoryById(
       interaction,
       subcategory.category,
     );
     category = categoryResult[0];
+    if (!category) {
+      await reply(interaction, "Categorie niet gevonden!");
+      return;
+    }
   } else {
     category = await askCategory(interaction);
     if (!category) {
@@ -93,7 +99,12 @@ export const getSubcategoryById = async (
   return await interaction.client.db
     .select()
     .from(subcategories)
-    .where(eq(subcategories.id, id));
+    .where(
+      and(
+        eq(subcategories.guild, interaction.guildId!),
+        eq(subcategories.id, id),
+      ),
+    );
 };
 
 export const getCategoryById = async (
@@ -103,7 +114,9 @@ export const getCategoryById = async (
   return await interaction.client.db
     .select()
     .from(categories)
-    .where(eq(categories.id, id));
+    .where(
+      and(eq(categories.guild, interaction.guildId!), eq(categories.id, id)),
+    );
 };
 
 export const askCategory = async (interaction: ChatInputCommandInteraction) => {
@@ -137,12 +150,10 @@ export const askCategory = async (interaction: ChatInputCommandInteraction) => {
   try {
     categoryConfirmation = await categoryReply.awaitMessageComponent({
       componentType: ComponentType.StringSelect,
-      filter: (i) => {
-        i.deferUpdate();
-        return i.user.id === interaction.user.id;
-      },
+      filter: (i) => i.user.id === interaction.user.id,
       time: 60_000,
     });
+    await categoryConfirmation.deferUpdate();
   } catch {
     await categoryReply.delete();
     await interaction.followUp({
@@ -202,12 +213,10 @@ export const askSubcategory = async (
     subcategoryConfirmation =
       await subcategoryReply.awaitMessageComponent<ComponentType.StringSelect>({
         componentType: ComponentType.StringSelect,
-        filter: (i) => {
-          i.deferUpdate();
-          return i.user.id === interaction.user.id;
-        },
+        filter: (i) => i.user.id === interaction.user.id,
         time: 60_000,
       });
+    await subcategoryConfirmation.deferUpdate();
   } catch {
     await interaction.deleteReply(subcategoryReply);
     await interaction.followUp({

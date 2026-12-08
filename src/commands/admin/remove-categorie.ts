@@ -1,20 +1,22 @@
 // command that removes an empty category. If the category has subcategories, it will show an error message with the linked subcategories
 
 import {
+  ApplicationCommandType,
   InteractionContextType,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types";
-import { categories, subcategories } from "../../db/schema";
-import { checkGuildOk } from "../../util/check-guild";
+import type { SlashCommand } from "../../types.js";
+import { categories, subcategories } from "../../db/schema.js";
+import { checkGuildOk } from "../../util/check-guild.js";
 import { and, eq } from "drizzle-orm";
-import { capitalize, toKebabCase } from "../../util/util";
+import { capitalize, toKebabCase } from "../../util/util.js";
 import { stripIndents } from "common-tags";
-import { mutateScoreboard } from "../../util/scoreboard-utils";
-import { reply } from "../../util/reply";
+import { mutateScoreboard } from "../../util/scoreboard-utils.js";
+import { reply } from "../../util/reply.js";
 
 const command: SlashCommand = {
+  type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("remove-categorie")
     .setDescription("Verwijdert een categorie als deze leeg is")
@@ -62,7 +64,8 @@ const command: SlashCommand = {
         ),
       );
 
-    if (!categoriesResult.length) {
+    const [selectedCategory] = categoriesResult;
+    if (!selectedCategory) {
       await reply(
         interaction,
         `Categorie ${categoryName} (${categoryValue}) bestaat niet!`,
@@ -76,14 +79,14 @@ const command: SlashCommand = {
       .where(
         and(
           eq(subcategories.guild, interaction.guildId!),
-          eq(subcategories.category, categoriesResult[0].id),
+          eq(subcategories.category, selectedCategory.id),
         ),
       );
 
     if (subcategoriesResult.length) {
       await reply(
         interaction,
-        stripIndents`Categorie ${categoriesResult[0].name} (${categoriesResult[0].value}) heeft nog gekoppelde subcategorieën! 
+        stripIndents`Categorie ${selectedCategory.name} (${selectedCategory.value}) heeft nog gekoppelde subcategorieën!
         Verwijder eerst de subcategorie(ën) \`${subcategoriesResult.map((subcategory) => subcategory.name).join(", ")}\` voordat je de categorie verwijdert.`,
       );
       return;
@@ -93,13 +96,13 @@ const command: SlashCommand = {
         .where(
           and(
             eq(categories.guild, interaction.guildId!),
-            eq(categories.id, categoriesResult[0].id),
+            eq(categories.id, selectedCategory.id),
           ),
         );
 
       await reply(
         interaction,
-        `Categorie ${categoriesResult[0].name} (${categoriesResult[0].value}) is succesvol verwijderd!`,
+        `Categorie ${selectedCategory.name} (${selectedCategory.value}) is succesvol verwijderd!`,
       );
 
       await mutateScoreboard(interaction.client, interaction.guildId!);

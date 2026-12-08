@@ -1,26 +1,27 @@
-import env from "./env";
-import "reflect-metadata";
+import env from "./env.js";
 
 import { drizzle } from "drizzle-orm/libsql";
-import { Client, Collection, GatewayIntentBits } from "discord.js";
+import { Client, Collection, GatewayIntentBits, Partials } from "discord.js";
 const { Guilds, MessageContent, GuildMessages } = GatewayIntentBits;
-import { join } from "path";
-import { readdir } from "fs/promises";
-import type { Command } from "./types";
+import type { Command } from "./types.js";
+import loadCommands from "./handlers/Command.js";
+import loadEvents from "./handlers/Event.js";
+import { logger } from "./logger.js";
 
-const client = new Client({ intents: [Guilds, MessageContent, GuildMessages] });
+const client = new Client({
+  intents: [Guilds, MessageContent, GuildMessages],
+  partials: [Partials.Message],
+});
 client.commands = new Collection<string, Command>();
-client.db = drizzle(process.env.DB_FILE_NAME!);
+client.db = drizzle(env.DB_FILE_NAME);
 
-(async () => {
-  const handlersDir = join(__dirname, "handlers");
-  const handlerFiles = await readdir(handlersDir);
-
-  await Promise.all(
-    handlerFiles.map(async (handler) => {
-      (await import(`${handlersDir}/${handler}`)).default(client);
-    }),
-  );
-
-  client.login(env.TOKEN);
-})();
+try {
+  await loadEvents(client);
+  await loadCommands(client);
+  await client.login(env.TOKEN);
+} catch (error) {
+  logger.error("Error starting bot", error);
+  await client.destroy();
+  client.db.$client.close();
+  process.exitCode = 1;
+}

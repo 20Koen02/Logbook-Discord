@@ -1,25 +1,34 @@
-import { Client } from "discord.js";
-import { join } from "path";
-import type { BotEvent } from "../types";
-import { readdir } from "fs/promises";
-import { logger } from "../logger";
+import type { Client } from "discord.js";
+import type { BotEvent } from "../types.js";
+import { readdir } from "node:fs/promises";
+import { logger } from "../logger.js";
 
 const event = async (client: Client) => {
-  const eventsDir = join(__dirname, "../events");
+  const eventsDir = new URL("../events/", import.meta.url);
   const eventFiles = await readdir(eventsDir);
 
   await Promise.all(
-    eventFiles.map(async (file) => {
-      const event: BotEvent = (await import(`${eventsDir}/${file}`)).default;
+    eventFiles
+      .filter((file) => /\.(js|ts)$/.test(file) && !file.endsWith(".d.ts"))
+      .map(async (file) => {
+        const event: BotEvent = (await import(new URL(file, eventsDir).href))
+          .default;
+        const execute = (...args: Parameters<BotEvent["execute"]>) => {
+          Promise.resolve()
+            .then(() => event.execute(...args))
+            .catch((error: unknown) => {
+              logger.error(`Error handling event ${event.name}`, error);
+            });
+        };
 
-      if (event.once) {
-        client.once(event.name, (...args) => event.execute(...args));
-      } else {
-        client.on(event.name, (...args) => event.execute(...args));
-      }
+        if (event.once) {
+          client.once(event.name, execute);
+        } else {
+          client.on(event.name, execute);
+        }
 
-      logger.info(`Loaded event ${event.name}`);
-    }),
+        logger.info(`Loaded event ${event.name}`);
+      }),
   );
 };
 

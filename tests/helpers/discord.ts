@@ -1,0 +1,73 @@
+import type { ChatInputCommandInteraction, Client } from "discord.js";
+import { vi } from "vitest";
+
+export function createDiscord(
+  db: Client["db"],
+  {
+    guildId = "guild-a",
+    strings = {} as Record<string, string>,
+    amount = 1,
+  } = {},
+) {
+  const edit = vi.fn().mockResolvedValue(undefined);
+  const fetchMessage = vi.fn().mockResolvedValue({ edit });
+  const react = vi.fn().mockResolvedValue(undefined);
+  const deleteMessage = vi.fn().mockResolvedValue(undefined);
+  const send = vi
+    .fn()
+    .mockResolvedValue({ id: "new-message", react, delete: deleteMessage });
+  const channel = {
+    id: "channel-a",
+    isSendable: () => true,
+    send,
+    messages: { fetch: fetchMessage },
+    toString: () => "<#channel-a>",
+  };
+  const fetchChannel = vi.fn().mockResolvedValue(channel);
+  const client = { db, channels: { fetch: fetchChannel } } as unknown as Client;
+  const reply = vi.fn().mockResolvedValue(undefined);
+  const followUp = vi.fn().mockResolvedValue(undefined);
+  const editReply = vi.fn().mockResolvedValue(undefined);
+  const deferReply = vi.fn().mockImplementation(async () => {
+    interaction.deferred = true;
+  });
+  const interaction = {
+    client,
+    guildId,
+    guild: { name: "Test community" },
+    channelId: channel.id,
+    channel,
+    user: {
+      id: "user-a",
+      username: "Alice",
+      avatarURL: () => null,
+      toString: () => "<@user-a>",
+    },
+    options: {
+      getString: (name: string) => strings[name] ?? null,
+      getNumber: () => amount,
+      getInteger: () => amount,
+    },
+    replied: false,
+    deferred: false,
+    reply,
+    followUp,
+    editReply,
+    deferReply,
+  } as unknown as ChatInputCommandInteraction;
+  return {
+    client,
+    interaction,
+    channel,
+    send,
+    react,
+    deleteMessage,
+    edit,
+    fetchChannel,
+    fetchMessage,
+    reply,
+    followUp,
+    editReply,
+    deferReply,
+  };
+}

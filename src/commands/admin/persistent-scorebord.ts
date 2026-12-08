@@ -1,15 +1,17 @@
 import {
+  ApplicationCommandType,
   InteractionContextType,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types";
-import { guilds } from "../../db/schema";
-import { generateScoreboardEmbed } from "../../util/scoreboard-utils";
-import { checkGuildOk } from "../../util/check-guild";
-import { reply } from "../../util/reply";
+import type { SlashCommand } from "../../types.js";
+import { guilds } from "../../db/schema.js";
+import { generateScoreboardEmbed } from "../../util/scoreboard-utils.js";
+import { checkGuildOk } from "../../util/check-guild.js";
+import { reply } from "../../util/reply.js";
 
 const command: SlashCommand = {
+  type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("persistent-scorebord")
     .setDescription("Maakt een scorebord aan die door de bot wordt bijgewerkt")

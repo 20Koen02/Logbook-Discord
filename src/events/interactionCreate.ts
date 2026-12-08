@@ -1,9 +1,9 @@
-import { Events, type Interaction } from "discord.js";
-import type { BotEvent, ContextMenuCommand, SlashCommand } from "../types";
-import { reply } from "../util/reply";
-import { logger } from "../logger";
+import { ApplicationCommandType, Events, type Interaction } from "discord.js";
+import type { BotEvent } from "../types.js";
+import { reply } from "../util/reply.js";
+import { logger } from "../logger.js";
 
-const event: BotEvent = {
+const event: BotEvent<Events.InteractionCreate> = {
   name: Events.InteractionCreate,
   execute: async (interaction: Interaction) => {
     const isCommand = interaction.isChatInputCommand();
@@ -11,12 +11,10 @@ const event: BotEvent = {
     const isContextMenu = interaction.isMessageContextMenuCommand();
 
     if (isCommand) {
-      const command: SlashCommand | undefined = interaction.client.commands.get(
-        interaction.commandName,
-      );
-      if (!command) return;
+      const command = interaction.client.commands.get(interaction.commandName);
+      if (!command || command.type !== ApplicationCommandType.ChatInput) return;
       try {
-        command.execute(interaction);
+        await command.execute(interaction);
       } catch (error) {
         logger.error("Error executing command", error);
         await reply(
@@ -25,21 +23,23 @@ const event: BotEvent = {
         );
       }
     } else if (isAutocomplete) {
-      const command: SlashCommand | undefined = interaction.client.commands.get(
-        interaction.commandName,
-      );
-      if (!command || !command.autocomplete) return;
+      const command = interaction.client.commands.get(interaction.commandName);
+      if (
+        !command ||
+        command.type !== ApplicationCommandType.ChatInput ||
+        !command.autocomplete
+      )
+        return;
       try {
-        command.autocomplete(interaction);
+        await command.autocomplete(interaction);
       } catch (error) {
         logger.error("Error executing autocomplete", error);
       }
     } else if (isContextMenu) {
-      const command: ContextMenuCommand | undefined =
-        interaction.client.commands.get(interaction.commandName);
-      if (!command) return;
+      const command = interaction.client.commands.get(interaction.commandName);
+      if (!command || command.type !== ApplicationCommandType.Message) return;
       try {
-        command.execute(interaction);
+        await command.execute(interaction);
       } catch (error) {
         logger.error("Error executing context menu command", error);
         await reply(

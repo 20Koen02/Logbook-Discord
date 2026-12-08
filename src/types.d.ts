@@ -1,4 +1,5 @@
-import {
+import type {
+  ApplicationCommandType,
   AutocompleteInteraction,
   Awaitable,
   ChatInputCommandInteraction,
@@ -6,29 +7,31 @@ import {
   Collection,
   SharedSlashCommand,
   MessageContextMenuCommandInteraction,
+  ContextMenuCommandBuilder,
 } from "discord.js";
-import { drizzle } from "drizzle-orm/libsql";
+import type { drizzle } from "drizzle-orm/libsql";
 
-type Command = SlashCommand & ContextMenuCommand;
+export type Command = SlashCommand | ContextMenuCommand;
 
 export interface SlashCommand {
+  type: ApplicationCommandType.ChatInput;
   command: SharedSlashCommand;
   execute: (interaction: ChatInputCommandInteraction) => Awaitable<void>;
   autocomplete?: (interaction: AutocompleteInteraction) => Awaitable<void>;
 }
 
 export interface ContextMenuCommand {
+  type: ApplicationCommandType.Message;
   command: ContextMenuCommandBuilder;
   execute: (
     interaction: MessageContextMenuCommandInteraction,
   ) => Awaitable<void>;
 }
 
-export interface BotEvent {
-  name: keyof ClientEvents;
+export interface BotEvent<K extends keyof ClientEvents = keyof ClientEvents> {
+  name: K;
   once?: boolean;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  execute: (...args: any[]) => Awaitable<void>;
+  execute: (...args: ClientEvents[K]) => Awaitable<void>;
 }
 
 declare module "discord.js" {
