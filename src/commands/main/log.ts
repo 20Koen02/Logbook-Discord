@@ -9,6 +9,7 @@ import {
 import type { SlashCommand } from "../../types.js";
 import { logs } from "../../db/schema.js";
 import { checkGuildOk } from "../../util/check-guild.js";
+import { confirmIfDuplicate } from "../../util/confirm-duplicate.js";
 import { getThemeColor } from "../../util/util.js";
 import { mutateScoreboard } from "../../util/scoreboard-utils.js";
 import {
@@ -94,6 +95,25 @@ const command: SlashCommand = {
 
     const { category, subcategory } = result;
 
+    if (!interaction.replied && !interaction.deferred) {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    }
+
+    const entry = {
+      guild: interaction.guildId!,
+      category: category.id,
+      subcategory: subcategory.id,
+      amount,
+      reason,
+    };
+
+    const proceed = await confirmIfDuplicate(
+      interaction,
+      logbookChannel.id,
+      entry,
+    );
+    if (!proceed) return;
+
     logger.info(`Adding log entry`, {
       reason,
       amount,
@@ -106,10 +126,6 @@ const command: SlashCommand = {
       guildId: interaction.guildId!,
       guild: interaction.guild!.name,
     });
-
-    if (!interaction.replied && !interaction.deferred) {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    }
 
     let logMessage: Message | undefined;
     try {
@@ -130,11 +146,7 @@ const command: SlashCommand = {
       await interaction.client.db
         .insert(logs)
         .values({
-          guild: interaction.guildId!,
-          category: category.id,
-          subcategory: subcategory.id,
-          amount: amount,
-          reason: reason,
+          ...entry,
           added_by: interaction.user.id,
           log_message: logMessage.id,
         })

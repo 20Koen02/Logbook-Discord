@@ -16,8 +16,12 @@ even without new entries. See the [ready event](../src/events/ready.ts).
 
 A log links a database entry to the bot's posted Discord message. If saving fails
 after posting, the bot tries to delete that message. Once saved, failures in the
-acknowledgement, reactions, or scoreboard refresh leave the entry intact; retrying
-the command would add another entry. See the [log command](../src/commands/main/log.ts).
+acknowledgement, reactions, or scoreboard refresh leave the entry intact.
+
+The [log command](../src/commands/main/log.ts) asks for confirmation when the
+reason, amount, category and subcategory match an existing entry in the guild,
+regardless of author or year. The warning links to the most recent match using
+the configured log channel. Links to logs in a previous channel may fail.
 
 When the bot receives a single or bulk message deletion event, it removes matching
 entries by guild and message ID. This also applies to messages in a previous log

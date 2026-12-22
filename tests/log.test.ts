@@ -64,6 +64,84 @@ describe("/log", () => {
     },
   );
 
+  it("warns privately about an exact match by another user and leaves scores alone on cancellation", async () => {
+    const existing = logEntry(book, "original", {
+      added_by: "user-b",
+      created_at: "2020-01-01 00:00:00",
+    });
+    await db.insert(logs).values(existing);
+    const f = discord();
+    const update = vi.fn();
+    f.editReply.mockResolvedValueOnce({
+      awaitMessageComponent: vi
+        .fn()
+        .mockResolvedValue({ customId: "log_cancel", update }),
+    });
+
+    await command.execute(f.interaction);
+
+    expect(f.deferReply).toHaveBeenCalledWith({
+      flags: MessageFlags.Ephemeral,
+    });
+    expect(f.editReply).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.stringContaining(
+          "https://discord.com/channels/guild-a/channel-a/message-original",
+        ),
+      }),
+    );
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ components: [] }),
+    );
+    expect(f.send).not.toHaveBeenCalled();
+    expect(f.edit).not.toHaveBeenCalled();
+    expect(await db.select().from(logs)).toEqual([existing]);
+  });
+
+  it("allows explicit confirmation after interactive category selection", async () => {
+    await db.insert(logs).values(logEntry(book, "original"));
+    const f = discord();
+    f.interaction.replied = true;
+    f.followUp.mockResolvedValueOnce({
+      awaitMessageComponent: vi
+        .fn()
+        .mockResolvedValue({ customId: "log_confirm", update: vi.fn() }),
+    });
+
+    await command.execute(f.interaction);
+
+    expect(f.followUp).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        flags: MessageFlags.Ephemeral,
+        content: expect.stringContaining(
+          "https://discord.com/channels/guild-a/channel-a/message-original",
+        ),
+      }),
+    );
+    expect(await db.select().from(logs)).toHaveLength(2);
+    expect(f.edit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { amount: 2 },
+    { reason: "community event" },
+    { category: "category-b" },
+    { subcategory: "subcategory-b" },
+    { guild: "guild-b" },
+  ])("skips the warning when only %o differs", async (change) => {
+    await seedLogbook(db, "b");
+    await db.insert(logs).values(logEntry(book, "original", change));
+    const f = discord();
+
+    await command.execute(f.interaction);
+
+    expect(f.editReply).toHaveBeenCalledExactlyOnceWith({
+      content: "Gebeurtenis toegevoegd in <#channel-a>!",
+    });
+    expect(await db.select().from(logs)).toHaveLength(2);
+  });
+
   it.each([
     NaN,
     Infinity,
@@ -167,7 +245,7 @@ describe("/log", () => {
   });
 
   it("reports a database constraint failure without claiming success or changing existing logs", async () => {
-    const existing = logEntry(book, "existing");
+    const existing = logEntry(book, "existing", { amount: 2 });
     await db.insert(logs).values(existing);
     await db.$client.execute(
       "CREATE TRIGGER reject_log BEFORE INSERT ON logs BEGIN SELECT RAISE(FAIL, 'write failed'); END",
