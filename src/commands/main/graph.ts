@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import {
   ApplicationCommandType,
   AttachmentBuilder,
@@ -24,13 +24,22 @@ const command: SlashCommand = {
   type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("graph")
-    .setDescription("Toon een YTD grafiek voor een subcategorie")
+    .setDescription(
+      "Toon de grafiek van dit jaar voor een subcategorie, een gebruiker of beide",
+    )
     .setContexts(InteractionContextType.Guild)
     .addStringOption((option) =>
       option
         .setName("zoeken")
         .setDescription("Zoek de subcategorie van de grafiek")
         .setAutocomplete(true),
+    )
+    .addUserOption((option) =>
+      option
+        .setName("gebruiker")
+        .setDescription(
+          "Toon alleen logs van deze gebruiker. Zonder subcategorie telt elke log één keer.",
+        ),
     ),
   autocomplete: searchAutocomplete,
   execute: async (interaction) => {
@@ -40,31 +49,37 @@ const command: SlashCommand = {
     }
 
     const search = interaction.options.getString("zoeken");
+    const user = interaction.options.getUser("gebruiker");
 
     logger.info(`User ${interaction.user.username} executed graph command`, {
       search,
+      targetUserId: user?.id,
       user: interaction.user.username,
       userId: interaction.user.id,
       guild: interaction.guildId!,
       guildName: interaction.guild!.name,
     });
 
-    const result = await executeGetCategoryAndSubcategory(interaction, search);
-    if (!result) return;
+    let selection;
+    if (!user || search) {
+      selection = await executeGetCategoryAndSubcategory(interaction, search);
+      if (!selection) return;
+    }
 
-    const { category, subcategory } = result;
+    const subcategory = selection?.subcategory;
     const { startOfYear, now } = getReportingPeriod();
 
     const data = await interaction.client.db
       .select({
-        amount: logs.amount,
+        amount: subcategory ? logs.amount : sql<number>`1`,
         created_at: logs.created_at,
       })
       .from(logs)
       .where(
         and(
           eq(logs.guild, interaction.guildId!),
-          eq(logs.subcategory, subcategory.id),
+          subcategory && eq(logs.subcategory, subcategory.id),
+          user ? eq(logs.added_by, user.id) : undefined,
           gte(logs.created_at, toSqliteTimestamp(startOfYear)),
           lte(logs.created_at, toSqliteTimestamp(now)),
         ),
@@ -72,9 +87,12 @@ const command: SlashCommand = {
       .orderBy(asc(logs.created_at));
 
     if (!data.length) {
+      const scope = subcategory ? ` voor ${subcategory.name}` : "";
       await reply(
         interaction,
-        `Er zijn dit jaar nog geen gegevens voor ${subcategory.name}.`,
+        user
+          ? `${user.username} heeft dit jaar nog niets gelogd${scope}.`
+          : `Er zijn dit jaar nog geen gegevens${scope}.`,
       );
       return;
     }
@@ -82,8 +100,14 @@ const command: SlashCommand = {
     try {
       const imageBuffer = await renderGraph(
         data,
-        category.name,
-        subcategory.name,
+        {
+          subject: subcategory?.name ?? "Logactiviteit",
+          category: selection?.category.name,
+          user: user && {
+            username: user.username,
+            avatarURL: user.displayAvatarURL({ extension: "png", size: 128 }),
+          },
+        },
         startOfYear,
         now,
       );

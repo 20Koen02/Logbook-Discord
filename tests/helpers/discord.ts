@@ -1,4 +1,4 @@
-import type { ChatInputCommandInteraction, Client } from "discord.js";
+import type { ChatInputCommandInteraction, Client, User } from "discord.js";
 import { vi } from "vitest";
 
 export function createDiscord(
@@ -6,6 +6,10 @@ export function createDiscord(
   {
     guildId = "guild-a",
     strings = {} as Record<string, string>,
+    users = {} as Record<
+      string,
+      Pick<User, "id" | "username" | "displayAvatarURL">
+    >,
     amount = 1,
   } = {},
 ) {
@@ -45,6 +49,7 @@ export function createDiscord(
     },
     options: {
       getString: (name: string) => strings[name] ?? null,
+      getUser: (name: string) => users[name] ?? null,
       getNumber: () => amount,
       getInteger: () => amount,
     },

@@ -16,6 +16,11 @@ vi.mock("../src/util/graph-utils.js", async (importOriginal) => ({
 }));
 
 const image = Buffer.from("rendered graph");
+const bob = {
+  id: "user-b",
+  username: "bob",
+  displayAvatarURL: vi.fn(() => "https://cdn.discordapp.com/avatars/bob.png"),
+};
 
 describe("/graph", () => {
   beforeEach(() => {
@@ -78,8 +83,7 @@ describe("/graph", () => {
           { amount: 2, created_at: start },
           { amount: 3, created_at: end },
         ],
-        "Community",
-        "Events",
+        { category: "Community", subject: "Events", user: null },
         new Date(`${start.replace(" ", "T")}Z`),
         new Date(now),
       );
@@ -89,6 +93,92 @@ describe("/graph", () => {
       expect(f.followUp).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    {
+      withSubcategory: false,
+      category: undefined,
+      subject: "Logactiviteit",
+      rows: [
+        { amount: 1, created_at: "2026-02-01 10:00:00" },
+        { amount: 1, created_at: "2026-06-15 12:00:00" },
+      ],
+    },
+    {
+      withSubcategory: true,
+      category: "Community",
+      subject: "Events",
+      rows: [{ amount: 5, created_at: "2026-06-15 12:00:00" }],
+    },
+  ])(
+    "graphs the selected user's activity with subcategory filter = $withSubcategory",
+    async ({ withSubcategory, category, subject, rows }) => {
+      const db = await createDatabase();
+      const book = await seedLogbook(db);
+      const other = await seedLogbook(db, "b");
+      await db.insert(subcategories).values({
+        ...book.subcategory,
+        id: "other-subcategory",
+        value: "other",
+      });
+      await db.insert(logs).values([
+        logEntry(book, "events", { added_by: bob.id, amount: 5 }),
+        logEntry(book, "other", {
+          added_by: bob.id,
+          subcategory: "other-subcategory",
+          amount: 10,
+          created_at: "2026-02-01 10:00:00",
+        }),
+        logEntry(book, "alice"),
+        logEntry(other, "other-guild", { added_by: bob.id }),
+        logEntry(book, "old", {
+          added_by: bob.id,
+          created_at: "2025-12-31 22:59:59",
+        }),
+      ]);
+      const f = createDiscord(db, {
+        users: { gebruiker: bob },
+        strings: withSubcategory ? { zoeken: book.subcategory.id } : {},
+      });
+
+      await command.execute(f.interaction);
+
+      expect(renderGraph).toHaveBeenCalledExactlyOnceWith(
+        rows,
+        {
+          category,
+          subject,
+          user: {
+            username: "bob",
+            avatarURL: "https://cdn.discordapp.com/avatars/bob.png",
+          },
+        },
+        new Date("2025-12-31T23:00:00Z"),
+        new Date("2026-06-15T12:00:00Z"),
+      );
+      expect(f.reply.mock.calls[0]![0].files[0].attachment).toEqual(image);
+    },
+  );
+
+  it("does not fall back to all user logs for an invalid subcategory", async () => {
+    const db = await createDatabase();
+    const book = await seedLogbook(db);
+    await db
+      .insert(logs)
+      .values(logEntry(book, "existing", { added_by: bob.id }));
+    const f = createDiscord(db, {
+      users: { gebruiker: bob },
+      strings: { zoeken: "missing" },
+    });
+
+    await command.execute(f.interaction);
+
+    expect(renderGraph).not.toHaveBeenCalled();
+    expect(f.reply).toHaveBeenCalledExactlyOnceWith({
+      content: "Subcategorie niet gevonden!",
+      flags: MessageFlags.Ephemeral,
+    });
+  });
 
   it("reports no data when all entries belong to an earlier year", async () => {
     const db = await createDatabase();
