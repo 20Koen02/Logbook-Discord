@@ -1,24 +1,13 @@
-import {
-  generateSQLiteDrizzleJson,
-  generateSQLiteMigration,
-} from "drizzle-kit/api";
+import { migrate } from "drizzle-orm/libsql/migrator";
 import { drizzle } from "drizzle-orm/libsql";
 import { onTestFinished } from "vitest";
 import * as schema from "../../src/db/schema.js";
-
-// Derive the test database from the production schema so constraints cannot drift.
-const schemaStatements = Promise.all([
-  generateSQLiteDrizzleJson({}),
-  generateSQLiteDrizzleJson(schema),
-]).then(([empty, current]) => generateSQLiteMigration(empty, current));
 
 export async function createDatabase() {
   const db = drizzle(":memory:");
   onTestFinished(() => db.$client.close());
   await db.$client.execute("PRAGMA foreign_keys = ON");
-  for (const statement of await schemaStatements) {
-    await db.$client.execute(statement);
-  }
+  await migrate(db, { migrationsFolder: "drizzle" });
   return db;
 }
 

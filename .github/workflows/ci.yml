@@ -17,6 +17,13 @@ jobs:
           node-version-file: .node-version
       - run: npm install --global @yarnpkg/cli-dist@4.19.0
       - run: yarn install --immutable
+      - name: Check for missing database migrations
+        run: |
+          yarn db:generate
+          if [ -n "$(git status --porcelain -- drizzle)" ]; then
+            echo "Run yarn db:generate and commit the generated migration files."
+            exit 1
+          fi
       - run: yarn check-types
       - run: yarn lint
       - run: yarn test

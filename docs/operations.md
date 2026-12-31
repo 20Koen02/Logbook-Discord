@@ -25,11 +25,24 @@ deployed bot.
 
 ## Schema changes
 
-Run `yarn db:push` from a checkout with development dependencies installed and
-`.env` pointing at the intended database. It applies
-[src/db/schema.ts](../src/db/schema.ts) through
-[drizzle.config.ts](../drizzle.config.ts). Bot startup does not apply schema
-changes, and the Docker runtime excludes Drizzle Kit.
+Startup runs the [migration runner](../src/db/migrate.ts) once before spawning
+Discord shards. Generate migrations with `yarn db:generate` and include the SQL
+and metadata in the same commit as the schema change. Review generated SQL for
+data loss. Never edit an applied migration or run `drizzle-kit push` on a
+tracked database.
+
+The first run recognizes the two original SQLite schemas by replaying the
+initial migrations in memory and comparing their definitions. A matching
+database keeps its data and records the matching migrations as applied.
+Unknown schemas or mismatched history stop startup. Inspect the database path
+and migration files before retrying.
+
+For an existing SQLite file, adoption and pending migrations first create a
+consistent snapshot in the host directory `./backups/`, bind-mounted at
+`/usr/src/app/backups`. Create the directory before starting Compose and give
+UID 1000 write access. Keep backups private. If migration fails, stop the restart
+loop and inspect the error. To roll back, stop database writers, restore the
+matching backup with the original file ownership and run the previous image.
 
 ## Persistent scoreboard recovery
 

@@ -46,7 +46,8 @@ COPY --chown=node:node --from=prod-deps /usr/src/app/node_modules ./node_modules
 COPY --chown=node:node --from=builder   /usr/src/app/dist         ./dist
 COPY --chown=node:node package.json LICENSE ./
 COPY --chown=node:node fonts/ ./fonts/
-RUN mkdir logs && chown node:node /usr/src/app logs
+COPY --chown=node:node drizzle/ ./drizzle/
+RUN mkdir logs backups && chown node:node /usr/src/app logs backups && chmod 700 backups
 USER node
 
 # Prefer running Node directly so Yarn isn't needed at runtime.

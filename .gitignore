@@ -142,3 +142,4 @@ local.db
 production.db
 
 .DS_Store
+backups/

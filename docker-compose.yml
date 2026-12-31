@@ -16,3 +16,4 @@ services:
       - ./local.db:/usr/src/app/local.db
       # - ./production.db:/usr/src/app/production.db
       - ./logs:/usr/src/app/logs
+      - ./backups:/usr/src/app/backups

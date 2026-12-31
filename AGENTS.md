@@ -12,7 +12,8 @@ discord.js, and Drizzle ORM with SQLite/libSQL.
   (`yarn test` or `yarn test tests/<name>.test.ts`). Tests live in `tests/`.
 - Do not run builds or commit code unless explicitly requested.
 - `yarn start:dev` connects to Discord and registers global commands;
-  `yarn db:push` changes the configured database schema. Do not use either as a check.
+  `yarn db:migrate` changes the configured database schema. Do not use either as a check.
+- After schema changes, run `yarn db:generate` and review the generated migration.
 
 ## Code conventions
 

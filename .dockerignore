@@ -12,3 +12,4 @@ logs
 
 local.db
 production.db
+backups/

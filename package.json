@@ -4,7 +4,7 @@
   "description": "Custom yearly logbook of events that happen in your discord community",
   "main": "dist/index.js",
   "scripts": {
-    "start:dev": "tsx watch src/bot.ts",
+    "start:dev": "yarn db:migrate && tsx watch src/bot.ts",
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "start": "node --enable-source-maps dist/index.js",
     "format": "oxfmt --write .",
@@ -12,7 +12,8 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:push": "drizzle-kit push",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/run-migrations.ts",
     "db:studio": "drizzle-kit studio"
   },
   "author": "Koen02",
