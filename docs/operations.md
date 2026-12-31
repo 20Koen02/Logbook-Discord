@@ -34,12 +34,24 @@ changes, and the Docker runtime excludes Drizzle Kit.
 ## Persistent scoreboard recovery
 
 The bot updates the stored scoreboard message in the configured log channel.
-It does not recreate a missing message. After deleting the scoreboard or changing
-channels with `/set-channel`, run `/persistent-scorebord` to create and track a
-new one. Previous scoreboard messages remain in Discord.
+Changing channels with `/set-channel` posts a replacement in the new channel if
+a scoreboard was tracked. The old message stays in Discord. To enable the board
+or replace a deleted message in the same channel, run `/persistent-scorebord`.
 
 See the [scoreboard updater](../src/util/scoreboard-utils.ts) and
 [creation command](../src/commands/admin/persistent-scorebord.ts).
+
+## Monthly delivery
+
+Automatic recaps start off per server. Use `/maandoverzicht status:aan` to
+include the current Amsterdam month and subsequent months. Enabling in January
+makes 1 February the first delivery date. Use `/maandoverzicht` to check the
+setting or `/maandoverzicht status:uit` to disable delivery.
+
+The bot posts to the configured log channel at 09:00 Amsterdam time on the
+first of each month. It needs permission to attach files. A restart later
+that same day can deliver a missed recap. Empty months and missed delivery
+days are skipped.
 
 ## Logs
 

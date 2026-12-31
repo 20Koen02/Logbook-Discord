@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import {
   ApplicationCommandType,
   InteractionContextType,
@@ -6,6 +7,7 @@ import {
 } from "discord.js";
 import type { SlashCommand } from "../../types.js";
 import { guilds } from "../../db/schema.js";
+import { generateScoreboardEmbed } from "../../util/scoreboard-utils.js";
 import { reply } from "../../util/reply.js";
 
 const command: SlashCommand = {
@@ -18,13 +20,29 @@ const command: SlashCommand = {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild),
   execute: async (interaction) => {
-    await interaction.client.db
+    const { client, channelId } = interaction;
+    const guildId = interaction.guildId!;
+    const [guild] = await client.db
+      .select()
+      .from(guilds)
+      .where(eq(guilds.id, guildId));
+    let scoreboardMessage = guild?.scoreboard_message ?? null;
+    if (scoreboardMessage && guild?.log_channel !== channelId) {
+      const channel = interaction.channel;
+      if (!channel?.isSendable()) {
+        await reply(interaction, "Ik kan hier geen scorebord plaatsen.");
+        return;
+      }
+      const embed = await generateScoreboardEmbed(client, guildId);
+      const message = await channel.send({ embeds: [embed] });
+      scoreboardMessage = message.id;
+    }
+    await client.db
       .insert(guilds)
-      .values({ id: interaction.guildId!, log_channel: interaction.channelId })
-      // if the guild already exists, update the log_channel
+      .values({ id: guildId, log_channel: channelId })
       .onConflictDoUpdate({
         target: guilds.id,
-        set: { log_channel: interaction.channelId },
+        set: { log_channel: channelId, scoreboard_message: scoreboardMessage },
       });
 
     await reply(

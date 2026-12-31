@@ -1,8 +1,9 @@
 import { MessageFlags } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import command from "../src/commands/main/log.js";
-import { logs } from "../src/db/schema.js";
+import { logs, subcategories } from "../src/db/schema.js";
 import { createDatabase, logEntry, seedLogbook } from "./helpers/database.js";
+import { freezeTime } from "./helpers/time.js";
 import { createDiscord } from "./helpers/discord.js";
 
 vi.mock("../src/logger.js", () => ({
@@ -14,6 +15,7 @@ describe("/log", () => {
   let book: Awaited<ReturnType<typeof seedLogbook>>;
 
   beforeEach(async () => {
+    freezeTime();
     db = await createDatabase();
     book = await seedLogbook(db);
   });
@@ -67,7 +69,7 @@ describe("/log", () => {
   it("warns privately about an exact match by another user and leaves scores alone on cancellation", async () => {
     const existing = logEntry(book, "original", {
       added_by: "user-b",
-      created_at: "2020-01-01 00:00:00",
+      log_channel: "previous-channel",
     });
     await db.insert(logs).values(existing);
     const f = discord();
@@ -86,7 +88,7 @@ describe("/log", () => {
     expect(f.editReply).toHaveBeenCalledWith(
       expect.objectContaining({
         content: expect.stringContaining(
-          "https://discord.com/channels/guild-a/channel-a/message-original",
+          "https://discord.com/channels/guild-a/previous-channel/message-original",
         ),
       }),
     );
@@ -124,6 +126,7 @@ describe("/log", () => {
   });
 
   it.each([
+    { created_at: "2025-12-31 22:59:59" },
     { amount: 2 },
     { reason: "community event" },
     { category: "category-b" },
@@ -227,6 +230,18 @@ describe("/log", () => {
       content: "Subcategorie niet gevonden!",
       flags: MessageFlags.Ephemeral,
     });
+  });
+
+  it("cleans up an in-flight message if the subcategory is archived before the save", async () => {
+    const f = discord();
+    f.send.mockImplementationOnce(async () => {
+      await db.update(subcategories).set({ archived: true });
+      return { id: "in-flight", delete: f.deleteMessage, react: f.react };
+    });
+    await command.execute(f.interaction);
+    expect(await db.$count(logs)).toBe(0);
+    expect(f.deleteMessage).toHaveBeenCalledTimes(1);
+    expect(f.edit).not.toHaveBeenCalled();
   });
 
   it("reports a failed Discord send without saving a log or updating the scoreboard", async () => {

@@ -1,3 +1,4 @@
+import setChannel from "../src/commands/admin/set-channel.js";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freezeTime } from "./helpers/time.js";
@@ -136,4 +137,25 @@ describe("scoreboard", () => {
       /Events:\s+2\b/,
     );
   });
+});
+
+it("replaces a tracked scoreboard only on a real channel change", async () => {
+  freezeTime();
+  const db = await createDatabase();
+  const book = await seedLogbook(db);
+  const f = createDiscord(db);
+  await setChannel.execute(f.interaction);
+  expect(f.send).not.toHaveBeenCalled();
+  await db.update(guilds).set({ log_channel: "old-channel" });
+  await setChannel.execute(f.interaction);
+  expect(f.send).toHaveBeenCalledTimes(1);
+  expect(f.send.mock.calls[0]![0].embeds[0].toJSON().title).toContain("2026");
+  expect(await db.select().from(guilds)).toEqual([
+    { ...book.guild, scoreboard_message: "new-message" },
+  ]);
+  await db
+    .update(guilds)
+    .set({ log_channel: "other-channel", scoreboard_message: null });
+  await setChannel.execute(f.interaction);
+  expect(f.send).toHaveBeenCalledTimes(1);
 });

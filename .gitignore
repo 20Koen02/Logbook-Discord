@@ -140,3 +140,5 @@ vite.config.ts.timestamp-*
 
 local.db
 production.db
+
+.DS_Store

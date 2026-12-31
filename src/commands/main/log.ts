@@ -6,11 +6,14 @@ import {
   MessageFlags,
   SlashCommandBuilder,
 } from "discord.js";
+import { and, eq, sql, getTableColumns } from "drizzle-orm";
 import type { SlashCommand } from "../../types.js";
-import { logs } from "../../db/schema.js";
+import { type Logs, logs, subcategories } from "../../db/schema.js";
 import { checkGuildOk } from "../../util/check-guild.js";
 import { confirmIfDuplicate } from "../../util/confirm-duplicate.js";
 import { getThemeColor } from "../../util/util.js";
+import { announceMilestone } from "../../util/milestones.js";
+import { toSqliteTimestamp } from "../../util/reporting-time.js";
 import { mutateScoreboard } from "../../util/scoreboard-utils.js";
 import {
   searchAutocomplete,
@@ -128,6 +131,7 @@ const command: SlashCommand = {
     });
 
     let logMessage: Message | undefined;
+    let saved: (Logs & Pick<typeof subcategory, "milestones">) | undefined;
     try {
       const unitFormatted = subcategory.unit ? subcategory.unit + " " : "";
       const embed = new EmbedBuilder()
@@ -143,14 +147,37 @@ const command: SlashCommand = {
         });
       logMessage = await logbookChannel.send({ embeds: [embed] });
 
-      await interaction.client.db
+      // Archiving can race confirmation or sending. A missing ID fails the
+      // NOT NULL constraint and triggers the same cleanup as any failed save.
+      const db = interaction.client.db;
+      const active = and(
+        eq(subcategories.guild, entry.guild),
+        eq(subcategories.id, subcategory.id),
+        eq(subcategories.archived, false),
+      );
+      const selected = db
+        .select({ id: subcategories.id })
+        .from(subcategories)
+        .where(active);
+      // An admin can change thresholds while the duplicate prompt is open.
+      const settings = db
+        .select({ milestones: subcategories.milestones })
+        .from(subcategories)
+        .where(active);
+      [saved] = await db
         .insert(logs)
         .values({
           ...entry,
+          subcategory: sql`${selected}`,
           added_by: interaction.user.id,
+          log_channel: logbookChannel.id,
+          created_at: toSqliteTimestamp(new Date()),
           log_message: logMessage.id,
         })
-        .returning();
+        .returning({
+          ...getTableColumns(logs),
+          milestones: sql`${settings}`.mapWith(subcategories.milestones),
+        });
     } catch (e) {
       logger.error("Error adding log entry", e);
       let cleanupFailed = false;
@@ -174,6 +201,20 @@ const command: SlashCommand = {
       await reply(interaction, `Gebeurtenis toegevoegd in ${logbookChannel}!`);
     } catch (error) {
       logger.error("Error confirming saved log entry", error);
+    }
+
+    if (saved) {
+      try {
+        await announceMilestone(interaction.client.db, logbookChannel, saved, {
+          ...subcategory,
+          milestones: saved.milestones,
+        });
+      } catch (error) {
+        logger.error(
+          "Error announcing milestone after adding log entry",
+          error,
+        );
+      }
     }
 
     for (const emoji of ["👍", "👎"]) {

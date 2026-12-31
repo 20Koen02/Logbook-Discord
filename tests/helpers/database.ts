@@ -30,10 +30,12 @@ export async function seedLogbook(
     id: `guild-${suffix}`,
     log_channel: `channel-${suffix}`,
     scoreboard_message: `scoreboard-${suffix}`,
+    recap_from: null,
   };
   const category = {
     id: `category-${suffix}`,
     guild: guild.id,
+    archived: false,
     name: "Community",
     value: "community",
   };
@@ -41,9 +43,11 @@ export async function seedLogbook(
     id: `subcategory-${suffix}`,
     guild: guild.id,
     category: category.id,
+    archived: false,
     name: "Events",
     value: "events",
     unit: null,
+    milestones: null,
   };
   await db.insert(schema.guilds).values(guild);
   await db.insert(schema.categories).values(category);
@@ -63,6 +67,7 @@ export function logEntry(
     subcategory: book.subcategory.id,
     amount: 1,
     reason: "Community event",
+    log_channel: book.guild.log_channel,
     log_message: `message-${id}`,
     added_by: "user-a",
     created_at: "2026-06-15 12:00:00",

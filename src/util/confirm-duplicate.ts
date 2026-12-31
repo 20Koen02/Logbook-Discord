@@ -9,20 +9,24 @@ import {
   messageLink,
   MessageFlags,
 } from "discord.js";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, lte } from "drizzle-orm";
 import { logs, type Logs } from "../db/schema.js";
+import { getReportingPeriod, toSqliteTimestamp } from "./reporting-time.js";
 
 export async function confirmIfDuplicate(
   interaction: ChatInputCommandInteraction,
   channelId: string,
   entry: Pick<Logs, "guild" | "category" | "subcategory" | "amount" | "reason">,
 ) {
+  const { startOfYear, now } = getReportingPeriod();
   const [existing] = await interaction.client.db
-    .select({ message: logs.log_message })
+    .select({ message: logs.log_message, channel: logs.log_channel })
     .from(logs)
     .where(
       and(
         eq(logs.guild, entry.guild),
+        gte(logs.created_at, toSqliteTimestamp(startOfYear)),
+        lte(logs.created_at, toSqliteTimestamp(now)),
         eq(logs.category, entry.category),
         eq(logs.subcategory, entry.subcategory),
         eq(logs.amount, entry.amount),
@@ -34,7 +38,11 @@ export async function confirmIfDuplicate(
 
   if (!existing) return true;
 
-  const link = messageLink(channelId, existing.message, entry.guild);
+  const link = messageLink(
+    existing.channel ?? channelId,
+    existing.message,
+    entry.guild,
+  );
   const payload = {
     content: `⚠️ Dit is mogelijk een duplicaat van [deze log](${link}).`,
     components: [

@@ -1,12 +1,16 @@
 import { Collection, type Message } from "discord.js";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { guilds, logs } from "../src/db/schema.js";
+import { announcements, guilds, logs } from "../src/db/schema.js";
+import { announceMilestone } from "../src/util/milestones.js";
+import { monthlySummary } from "../src/util/monthly-recap.js";
 import { freezeTime } from "./helpers/time.js";
 import messageDelete from "../src/events/messageDelete.js";
 import messageBulkDelete from "../src/events/messageBulkDelete.js";
 import { createDatabase, logEntry, seedLogbook } from "./helpers/database.js";
 import { createDiscord } from "./helpers/discord.js";
+
+vi.mock("../src/logger.js", () => ({ logger: { error: vi.fn() } }));
 
 describe.each(["single", "bulk"] as const)("%s message deletion", (mode) => {
   beforeEach(() => freezeTime());
@@ -112,5 +116,97 @@ describe.each(["single", "bulk"] as const)("%s message deletion", (mode) => {
 
     expect(f.fetchMessage).not.toHaveBeenCalled();
     expect(f.edit).not.toHaveBeenCalled();
+  });
+
+  it("revokes only lost thresholds, including when an earlier log was removed in an old channel", async () => {
+    const db = await createDatabase();
+    const book = await seedLogbook(db);
+    const f = createDiscord(db);
+    const channel = f.interaction.channel;
+    if (!channel?.isSendable()) throw new Error("Missing test channel");
+    const rows = await db
+      .insert(logs)
+      .values([
+        logEntry(book, "previous", {
+          amount: 50,
+          created_at: "2025-12-31 22:59:59",
+        }),
+        logEntry(book, "early", {
+          amount: 20,
+          created_at: "2025-12-31 23:00:00",
+        }),
+        logEntry(book, "trigger", {
+          amount: 30,
+          created_at: "2026-02-01 11:00:00",
+        }),
+        logEntry(book, "extra", {
+          amount: 5,
+          created_at: "2026-03-01 11:00:00",
+        }),
+      ])
+      .returning();
+    for (const row of [rows[0]!, rows[2]!]) {
+      f.send.mockResolvedValueOnce({ id: "announcement-" + row.id });
+      await announceMilestone(db, channel, row, {
+        ...book.subcategory,
+        milestones: { thresholds: [25, 50] },
+      });
+    }
+    await db.update(guilds).set({ log_channel: "new-channel" });
+    await deleteMessages(f, [
+      "message-early",
+      ...(mode === "bulk" ? ["message-extra"] : []),
+    ]);
+    expect(f.fetchChannel).toHaveBeenCalledWith("channel-a");
+    expect(f.deleteAnnouncement).toHaveBeenCalledExactlyOnceWith(
+      "announcement-trigger",
+    );
+    expect(
+      (await db.select().from(announcements)).map((row) => row.key).sort(),
+    ).toEqual([
+      "milestone:2025:subcategory-a:25",
+      "milestone:2025:subcategory-a:50",
+      "milestone:2026:subcategory-a:25",
+    ]);
+    expect(
+      (await monthlySummary(db, book.guild.id, 2026, 1))?.milestones,
+    ).toEqual([{ date: "1 februari", title: "25 Events bereikt" }]);
+  });
+
+  it("keeps an earned milestone at the exact threshold and dates it to the surviving crossing", async () => {
+    const db = await createDatabase();
+    const book = await seedLogbook(db);
+    const f = createDiscord(db);
+    const channel = f.interaction.channel;
+    if (!channel?.isSendable()) throw new Error("Missing test channel");
+    const [first] = await db
+      .insert(logs)
+      .values([
+        logEntry(book, "first", {
+          amount: 50,
+          created_at: "2026-04-02 12:00:00",
+        }),
+        logEntry(book, "later", {
+          amount: 50,
+          created_at: "2026-05-04 12:00:00",
+        }),
+      ])
+      .returning();
+    await announceMilestone(db, channel, first!, {
+      ...book.subcategory,
+      milestones: { thresholds: [50] },
+    });
+    await deleteMessages(f, ["message-first"]);
+    expect(f.deleteAnnouncement).not.toHaveBeenCalled();
+    expect(
+      (await monthlySummary(db, book.guild.id, 2026, 4))?.milestones,
+    ).toEqual([{ date: "4 mei", title: "50 Events bereikt" }]);
+    f.deleteAnnouncement.mockRejectedValueOnce(
+      new Error("Missing permissions"),
+    );
+    await deleteMessages(f, ["message-later"]);
+    expect(f.deleteAnnouncement).toHaveBeenCalledTimes(1);
+    expect(await db.$count(announcements)).toBe(0);
+    expect(f.edit).toHaveBeenCalledTimes(2);
   });
 });

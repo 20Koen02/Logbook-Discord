@@ -1,4 +1,12 @@
-import { MessageFlags } from "discord.js";
+import type { AutocompleteInteraction } from "discord.js";
+import { freezeTime } from "./helpers/time.js";
+import { generateScoreboardEmbed } from "../src/util/scoreboard-utils.js";
+import {
+  getSubcategoryById,
+  searchAutocomplete,
+} from "../src/util/category-utils.js";
+import addCategory from "../src/commands/admin/add-categorie.js";
+import { DiscordjsError, DiscordjsErrorCodes, MessageFlags } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import removeCategory from "../src/commands/admin/remove-categorie.js";
 import removeSubcategory from "../src/commands/admin/remove-subcategorie.js";
@@ -16,7 +24,7 @@ describe("category removal", () => {
     action = "confirm",
   ) {
     const button = {
-      customId: `subcategory_delete_${action}`,
+      customId: `archive_${action}`,
       user: { id: f.interaction.user.id },
       deferUpdate: vi.fn().mockResolvedValue(undefined),
     };
@@ -28,26 +36,32 @@ describe("category removal", () => {
     f.followUp.mockResolvedValue(prompt);
     return { prompt, button };
   }
-  it("refuses to delete a category with subcategories and preserves its logs", async () => {
+  it("archives a category and its children together and preserves its logs", async () => {
     const db = await createDatabase();
     const book = await seedLogbook(db);
     const entry = logEntry(book, "existing");
     await db.insert(logs).values(entry);
     const f = createDiscord(db, { strings: { categorie: book.category.id } });
 
+    confirmation(f);
     await removeCategory.execute(f.interaction);
 
-    expect(await db.select().from(categories)).toEqual([book.category]);
-    expect(await db.select().from(subcategories)).toEqual([book.subcategory]);
+    expect(await db.select().from(categories)).toEqual([
+      { ...book.category, archived: true },
+    ]);
+    expect(await db.select().from(subcategories)).toEqual([
+      { ...book.subcategory, archived: true },
+    ]);
     expect(await db.select().from(logs)).toEqual([entry]);
     expect(f.reply).toHaveBeenCalledWith({
-      content: expect.stringContaining("heeft nog gekoppelde subcategorieën!"),
+      content: expect.stringContaining("1 actieve subcategorie archiveren"),
+      components: expect.any(Array),
       flags: MessageFlags.Ephemeral,
     });
-    expect(f.edit).not.toHaveBeenCalled();
+    expect(f.edit).toHaveBeenCalledTimes(1);
   });
 
-  it("deletes an empty category while preserving the other categories", async () => {
+  it("archives an empty category while preserving the other categories", async () => {
     const db = await createDatabase();
     const book = await seedLogbook(db);
     await db
@@ -55,9 +69,19 @@ describe("category removal", () => {
       .values({ ...book.category, id: "empty", name: "Empty", value: "empty" });
     const f = createDiscord(db, { strings: { categorie: "empty" } });
 
+    confirmation(f);
     await removeCategory.execute(f.interaction);
 
-    expect(await db.select().from(categories)).toEqual([book.category]);
+    expect(await db.select().from(categories)).toEqual([
+      book.category,
+      {
+        ...book.category,
+        id: "empty",
+        name: "Empty",
+        value: "empty",
+        archived: true,
+      },
+    ]);
     expect(await db.select().from(subcategories)).toEqual([book.subcategory]);
     expect(f.edit).toHaveBeenCalledTimes(1);
   });
@@ -81,7 +105,7 @@ describe("category removal", () => {
   });
 
   it.each([false, true])(
-    "confirms deletion of all historical logs while preserving other data (already replied: %s)",
+    "confirms archival without losing any logs (already replied: %s)",
     async (replied) => {
       const db = await createDatabase();
       const book = await seedLogbook(db);
@@ -107,7 +131,7 @@ describe("category removal", () => {
       expect(beforeConfirmation).toHaveLength(4);
       const response = replied ? f.followUp : f.reply;
       expect(response.mock.calls[0]![0]).toMatchObject({
-        content: expect.stringMatching(/2 logboekvermeldingen/),
+        content: expect.stringMatching(/Events archiveren/),
         flags: MessageFlags.Ephemeral,
       });
       const collector = prompt.awaitMessageComponent.mock.calls[0]![0];
@@ -117,18 +141,24 @@ describe("category removal", () => {
       ).toBe(false);
       expect(button.deferUpdate).toHaveBeenCalledTimes(1);
       expect(prompt.edit).toHaveBeenCalledWith({
-        content: expect.stringContaining("succesvol verwijderd"),
+        content: expect.stringContaining("is gearchiveerd"),
         components: [],
       });
 
       const remainingSubcategories = await db.select().from(subcategories);
-      expect(remainingSubcategories).toHaveLength(2);
+      expect(remainingSubcategories).toHaveLength(3);
       expect(remainingSubcategories).toEqual(
-        expect.arrayContaining([sibling, other.subcategory]),
+        expect.arrayContaining([
+          sibling,
+          other.subcategory,
+          { ...book.subcategory, archived: true },
+        ]),
       );
       const remainingLogs = await db.select().from(logs);
-      expect(remainingLogs).toHaveLength(2);
-      expect(remainingLogs).toEqual(expect.arrayContaining([kept, foreign]));
+      expect(remainingLogs).toHaveLength(4);
+      expect(remainingLogs).toEqual(
+        expect.arrayContaining([kept, foreign, removed, old]),
+      );
       expect(await db.select().from(categories)).toContainEqual(book.category);
       expect(f.edit).toHaveBeenCalledTimes(1);
     },
@@ -145,7 +175,9 @@ describe("category removal", () => {
       const { prompt } = confirmation(f, "cancel");
       if (action === "timeout")
         prompt.awaitMessageComponent.mockRejectedValueOnce(
-          new Error("Collector timed out"),
+          Object.assign(Object.create(DiscordjsError.prototype), {
+            code: DiscordjsErrorCodes.InteractionCollectorError,
+          }),
         );
 
       await removeSubcategory.execute(f.interaction);
@@ -159,4 +191,41 @@ describe("category removal", () => {
       });
     },
   );
+});
+
+it("hides archived choices, blocks stale IDs and allows fresh names after New Year", async () => {
+  freezeTime("2026-12-31T22:59:59Z");
+  const db = await createDatabase();
+  const book = await seedLogbook(db);
+  await db.insert(logs).values(logEntry(book, "old"));
+  await db.update(subcategories).set({ archived: true });
+  const f = createDiscord(db, {
+    strings: {
+      categorie: book.category.id,
+      subcategorie: "Events",
+      zoeken: book.subcategory.id,
+    },
+  });
+  expect(await getSubcategoryById(f.interaction, book.subcategory.id)).toEqual(
+    [],
+  );
+  const respond = vi.fn();
+  await searchAutocomplete({
+    client: f.client,
+    guildId: book.guild.id,
+    options: { getFocused: () => "" },
+    respond,
+  } as unknown as AutocompleteInteraction);
+  expect(respond).toHaveBeenCalledWith([]);
+  const board = async () =>
+    (await generateScoreboardEmbed(f.client, book.guild.id)).toJSON().fields;
+  expect((await board())?.[0]?.value).toMatch(/Events:\s+1/);
+  await addCategory.execute(f.interaction);
+  expect(await db.$count(subcategories)).toBe(1);
+  vi.setSystemTime(new Date("2026-12-31T23:00:00Z"));
+  expect((await board()) ?? []).toEqual([]);
+  await addCategory.execute(f.interaction);
+  expect(await db.$count(subcategories)).toBe(2);
+  expect((await board())?.[0]?.value).toMatch(/Events:\s+0/);
+  expect(await db.$count(logs)).toBe(1);
 });

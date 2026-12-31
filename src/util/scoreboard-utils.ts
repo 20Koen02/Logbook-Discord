@@ -2,7 +2,7 @@ import type { Client } from "discord.js";
 import { EmbedBuilder } from "discord.js";
 import { getThemeColor } from "./util.js";
 import { categories, guilds, logs, subcategories } from "../db/schema.js";
-import { and, eq, gte, lte, sum } from "drizzle-orm";
+import { and, eq, gte, lte, sum, or, isNotNull, sql } from "drizzle-orm";
 import { stripIndents } from "common-tags";
 import { getReportingPeriod, toSqliteTimestamp } from "./reporting-time.js";
 
@@ -11,11 +11,6 @@ export async function generateScoreboardEmbed(
   guildId: string,
 ): Promise<EmbedBuilder> {
   const { year, startOfYear, now } = getReportingPeriod();
-  const categoryNames = await client.db
-    .select({ name: categories.name })
-    .from(categories)
-    .where(eq(categories.guild, guildId));
-
   const result = await client.db
     .select({
       category: categories.name,
@@ -23,8 +18,13 @@ export async function generateScoreboardEmbed(
       amount: sum(logs.amount),
     })
     .from(categories)
-    .where(eq(categories.guild, guildId))
-    .leftJoin(subcategories, eq(categories.id, subcategories.category))
+    .innerJoin(
+      subcategories,
+      and(
+        eq(categories.id, subcategories.category),
+        eq(subcategories.guild, guildId),
+      ),
+    )
     .leftJoin(
       logs,
       and(
@@ -34,7 +34,20 @@ export async function generateScoreboardEmbed(
         lte(logs.created_at, toSqliteTimestamp(now)),
       ),
     )
-    .groupBy(subcategories.category, subcategories.name);
+    .where(
+      and(
+        eq(categories.guild, guildId),
+        or(
+          and(
+            eq(categories.archived, false),
+            eq(subcategories.archived, false),
+          ),
+          isNotNull(logs.id),
+        ),
+      ),
+    )
+    .groupBy(subcategories.id)
+    .orderBy(sql`categories.rowid`, subcategories.name);
 
   const categoryMap = new Map<
     string,
@@ -55,10 +68,7 @@ export async function generateScoreboardEmbed(
     .setColor(getThemeColor())
     .setTitle(`Stand Scoreboard Logboek ${year}`);
 
-  for (const categoryName of categoryNames) {
-    const subcategoriesForCategory = categoryMap.get(categoryName.name);
-    if (!subcategoriesForCategory || !subcategoriesForCategory.length) continue;
-
+  for (const [categoryName, subcategoriesForCategory] of categoryMap) {
     const value = stripIndents`\`\`\`py
         ${subcategoriesForCategory
           .map((sc) => {
@@ -71,7 +81,7 @@ export async function generateScoreboardEmbed(
           })
           .join("\n")}\`\`\``;
 
-    embed.addFields({ name: categoryName.name, value });
+    embed.addFields({ name: categoryName, value });
   }
 
   return embed;

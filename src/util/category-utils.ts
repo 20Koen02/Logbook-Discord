@@ -63,33 +63,30 @@ export const searchAutocomplete = async (
 ) => {
   const search = interaction.options.getFocused();
 
-  const categoriesResult = await interaction.client.db
-    .select()
-    .from(categories)
-    .where(eq(categories.guild, interaction.guildId!));
-
-  const subcategoriesResult = await interaction.client.db
-    .select()
+  const results = await interaction.client.db
+    .select({
+      category: categories.name,
+      subcategory: subcategories.name,
+      value: subcategories.id,
+    })
     .from(subcategories)
-    .where(eq(subcategories.guild, interaction.guildId!));
-
-  const choices = subcategoriesResult.map((subcategory) => {
-    const category = categoriesResult.find(
-      (category) => category.id === subcategory.category,
+    .innerJoin(categories, eq(categories.id, subcategories.category))
+    .where(
+      and(
+        eq(categories.guild, interaction.guildId!),
+        eq(subcategories.guild, interaction.guildId!),
+        eq(categories.archived, false),
+        eq(subcategories.archived, false),
+      ),
     );
-
-    return {
-      name: `${category!.name}: ${subcategory.name}`,
-      value: subcategory.id,
-    };
-  });
-
-  if (!choices) return;
-
+  const choices = results.map((row) => ({
+    name: `${row.category}: ${row.subcategory}`,
+    value: row.value,
+  }));
   const filtered = choices.filter((choice) =>
     choice.name.toLowerCase().includes(search.toLowerCase()),
   );
-  await interaction.respond(filtered);
+  await interaction.respond(filtered.slice(0, 25));
 };
 
 export const getSubcategoryById = async (
@@ -102,6 +99,7 @@ export const getSubcategoryById = async (
     .where(
       and(
         eq(subcategories.guild, interaction.guildId!),
+        eq(subcategories.archived, false),
         eq(subcategories.id, id),
       ),
     );
@@ -115,21 +113,34 @@ export const getCategoryById = async (
     .select()
     .from(categories)
     .where(
-      and(eq(categories.guild, interaction.guildId!), eq(categories.id, id)),
+      and(
+        eq(categories.guild, interaction.guildId!),
+        eq(categories.archived, false),
+        eq(categories.id, id),
+      ),
     );
 };
 
 export const askCategory = async (interaction: ChatInputCommandInteraction) => {
   const allCategoriesResult = await interaction.client.db
-    .select()
+    .selectDistinct({ category: categories })
     .from(categories)
-    .where(eq(categories.guild, interaction.guildId!));
+    .innerJoin(subcategories, eq(subcategories.category, categories.id))
+    .where(
+      and(
+        eq(categories.guild, interaction.guildId!),
+        eq(categories.archived, false),
+        eq(subcategories.guild, interaction.guildId!),
+        eq(subcategories.archived, false),
+      ),
+    );
 
+  if (!allCategoriesResult.length) return;
   const select = new StringSelectMenuBuilder()
     .setCustomId("category_select")
     .setPlaceholder("Selecteer een categorie")
     .addOptions(
-      allCategoriesResult.map((category) => {
+      allCategoriesResult.map(({ category }) => {
         return new StringSelectMenuOptionBuilder()
           .setLabel(category.name)
           .setValue(category.id);
@@ -167,8 +178,8 @@ export const askCategory = async (interaction: ChatInputCommandInteraction) => {
   await categoryReply.delete();
 
   return allCategoriesResult.find(
-    (category) => category.id === categoryConfirmation.values[0],
-  );
+    ({ category }) => category.id === categoryConfirmation.values[0],
+  )?.category;
 };
 
 export const askSubcategory = async (
@@ -181,10 +192,12 @@ export const askSubcategory = async (
     .where(
       and(
         eq(subcategories.guild, interaction.guildId!),
+        eq(subcategories.archived, false),
         eq(subcategories.category, category.id),
       ),
     );
 
+  if (!allSubcategoriesResult.length) return;
   const subcategorySelect = new StringSelectMenuBuilder()
     .setCustomId("subcategory_select")
     .setPlaceholder("Selecteer een subcategorie")
@@ -229,7 +242,27 @@ export const askSubcategory = async (
 
   await interaction.deleteReply(subcategoryReply);
 
-  return allSubcategoriesResult.find(
-    (subcategory) => subcategory.id === subcategoryConfirmation.values[0],
-  );
+  return (
+    await getSubcategoryById(interaction, subcategoryConfirmation.values[0]!)
+  )[0];
 };
+
+export async function categoryAutocomplete(
+  interaction: AutocompleteInteraction,
+) {
+  const search = interaction.options.getFocused().toLowerCase();
+  const choices = await interaction.client.db
+    .select({ name: categories.name, value: categories.id })
+    .from(categories)
+    .where(
+      and(
+        eq(categories.guild, interaction.guildId!),
+        eq(categories.archived, false),
+      ),
+    );
+  await interaction.respond(
+    choices
+      .filter((row) => row.name.toLowerCase().startsWith(search))
+      .slice(0, 25),
+  );
+}

@@ -3,15 +3,17 @@ import {
   text,
   integer,
   sqliteTable,
-  unique,
+  uniqueIndex,
+  primaryKey,
   index,
-} from "drizzle-orm/sqlite-core"; // added index
+} from "drizzle-orm/sqlite-core";
 import { createId } from "../util/util.js";
 
 export const guilds = sqliteTable("guilds", {
   id: text().primaryKey(), // discord guild id
   log_channel: text(), // discord channel id
   scoreboard_message: text(), // discord message id
+  recap_from: text(), // first eligible Amsterdam month (YYYY-MM), null when disabled
 });
 
 export type Guilds = typeof guilds.$inferSelect;
@@ -37,6 +39,7 @@ export const logs = sqliteTable(
     amount: integer().notNull(), // subcategory.unit is de eenheid
     reason: text().notNull(), // reason (bijv. met message link)
 
+    log_channel: text(),
     log_message: text().notNull().unique(), // discord message id
 
     added_by: text().notNull(), // discord user id
@@ -60,10 +63,15 @@ export const categories = sqliteTable(
     guild: text()
       .notNull()
       .references(() => guilds.id), // discord guild id
+    archived: integer({ mode: "boolean" }).notNull().default(false),
     name: text().notNull(),
     value: text().notNull(), // kebab-case of label
   },
-  (table) => [unique().on(table.guild, table.value)],
+  (table) => [
+    uniqueIndex("active_category")
+      .on(table.guild, table.value)
+      .where(sql`${table.archived} = 0`),
+  ],
 );
 
 export type Categories = typeof categories.$inferSelect;
@@ -83,11 +91,35 @@ export const subcategories = sqliteTable(
       .notNull()
       .references(() => categories.id),
 
+    archived: integer({ mode: "boolean" }).notNull().default(false),
     name: text().notNull(),
     value: text().notNull(), // kebab-case of label
     unit: text(), // bijv. euro of maanden
+    milestones: text({ mode: "json" }).$type<{
+      thresholds: number[];
+      label?: string;
+    }>(),
   },
-  (table) => [unique().on(table.guild, table.category, table.value)],
+  (table) => [
+    uniqueIndex("active_subcategory")
+      .on(table.guild, table.category, table.value)
+      .where(sql`${table.archived} = 0`),
+  ],
 );
 
 export type Subcategories = typeof subcategories.$inferSelect;
+
+export const announcements = sqliteTable(
+  "announcements",
+  {
+    guild: text()
+      .notNull()
+      .references(() => guilds.id),
+    key: text().notNull(),
+    milestone_title: text(),
+    channel_id: text(),
+    message_id: text(),
+    log_id: text().references(() => logs.id, { onDelete: "set null" }),
+  },
+  (table) => [primaryKey({ columns: [table.guild, table.key] })],
+);

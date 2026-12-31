@@ -20,15 +20,25 @@ export function createDiscord(
   const send = vi
     .fn()
     .mockResolvedValue({ id: "new-message", react, delete: deleteMessage });
+  const deleteAnnouncement = vi.fn().mockResolvedValue(undefined);
   const channel = {
     id: "channel-a",
     isSendable: () => true,
     send,
-    messages: { fetch: fetchMessage },
+    messages: { fetch: fetchMessage, delete: deleteAnnouncement },
     toString: () => "<#channel-a>",
   };
   const fetchChannel = vi.fn().mockResolvedValue(channel);
-  const client = { db, channels: { fetch: fetchChannel } } as unknown as Client;
+  const fetchUser = vi.fn().mockImplementation(async (id: string) => ({
+    id,
+    username: id,
+    displayAvatarURL: () => "data:image/png;base64,invalid",
+  }));
+  const client = {
+    db,
+    users: { fetch: fetchUser },
+    channels: { fetch: fetchChannel },
+  } as unknown as Client;
   const reply = vi.fn().mockResolvedValue(undefined);
   const followUp = vi.fn().mockResolvedValue(undefined);
   const editReply = vi.fn().mockResolvedValue(undefined);
@@ -67,8 +77,10 @@ export function createDiscord(
     send,
     react,
     deleteMessage,
+    deleteAnnouncement,
     edit,
     fetchChannel,
+    fetchUser,
     fetchMessage,
     reply,
     followUp,

@@ -6,9 +6,14 @@ import {
 } from "discord.js";
 import type { SlashCommand } from "../../types.js";
 import { capitalize, toKebabCase } from "../../util/util.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 import { checkGuildOk } from "../../util/check-guild.js";
-import { categories, subcategories } from "../../db/schema.js";
+import { categoryAutocomplete } from "../../util/category-utils.js";
+import {
+  getReportingPeriod,
+  toSqliteTimestamp,
+} from "../../util/reporting-time.js";
+import { categories, subcategories, logs } from "../../db/schema.js";
 import { mutateScoreboard } from "../../util/scoreboard-utils.js";
 import { reply } from "../../util/reply.js";
 import { logger } from "../../logger.js";
@@ -33,49 +38,73 @@ const command: SlashCommand = {
         .setDescription("Subcategorie van de gebeurtenis")
         .setRequired(true),
     ),
-  autocomplete: async (interaction) => {
-    const focusedValue = interaction.options.getFocused();
-
-    const choices = await interaction.client.db
-      .select()
-      .from(categories)
-      .where(eq(categories.guild, interaction.guildId!));
-
-    const filtered = choices.filter((choice) =>
-      choice.name.startsWith(focusedValue),
-    );
-    await interaction.respond(
-      filtered.map((choice) => ({ name: choice.name, value: choice.id })),
-    );
-  },
+  autocomplete: categoryAutocomplete,
   execute: async (interaction) => {
     if (!(await checkGuildOk(interaction))) {
       await reply(interaction, "Logboek kanaal is nog niet ingesteld!");
       return;
     }
 
-    let addedCategory = false;
-
     const category = interaction.options.getString("categorie", true);
     const categoryName = capitalize(category);
     const categoryValue = toKebabCase(category);
 
-    let categoriesResult = await interaction.client.db
+    const guild = interaction.guildId!;
+    const db = interaction.client.db;
+    const { startOfYear, now } = getReportingPeriod();
+    const thisYear = and(
+      eq(logs.guild, guild),
+      gte(logs.created_at, toSqliteTimestamp(startOfYear)),
+      lte(logs.created_at, toSqliteTimestamp(now)),
+    );
+    const [existing] = await db
       .select()
       .from(categories)
+      .where(and(eq(categories.guild, guild), eq(categories.id, category)));
+    if (existing?.archived) {
+      await reply(interaction, "Deze categorie is gearchiveerd.");
+      return;
+    }
+    const subcategory = interaction.options.getString("subcategorie", true);
+    const subcategoryName = capitalize(subcategory);
+    const subcategoryValue = toKebabCase(subcategory);
+    const [inUse] = await db
+      .select({ id: logs.id })
+      .from(logs)
+      .innerJoin(categories, eq(categories.id, logs.category))
+      .innerJoin(subcategories, eq(subcategories.id, logs.subcategory))
       .where(
         and(
-          eq(categories.guild, interaction.guildId!),
-          eq(categories.id, category),
+          thisYear,
+          eq(categories.guild, guild),
+          eq(subcategories.guild, guild),
+          existing
+            ? and(
+                eq(categories.id, existing.id),
+                eq(subcategories.value, subcategoryValue),
+                eq(subcategories.archived, true),
+              )
+            : and(
+                eq(categories.value, categoryValue),
+                eq(categories.archived, true),
+              ),
         ),
+      )
+      .limit(1);
+    if (inUse) {
+      await reply(
+        interaction,
+        "Deze naam staat nog op het scorebord. Je kunt hem volgend jaar opnieuw gebruiken.",
       );
-
-    if (categoriesResult.length === 0) {
+      return;
+    }
+    let selectedCategory = existing;
+    if (!selectedCategory) {
       try {
-        categoriesResult = await interaction.client.db
+        [selectedCategory] = await db
           .insert(categories)
           .values({
-            guild: interaction.guildId!,
+            guild,
             value: categoryValue,
             name: categoryName,
           })
@@ -88,22 +117,15 @@ const command: SlashCommand = {
         );
         return;
       }
-
-      addedCategory = true;
     }
 
-    const [selectedCategory] = categoriesResult;
     if (!selectedCategory) return;
 
-    const subcategory = interaction.options.getString("subcategorie", true);
-    const subcategoryName = capitalize(subcategory);
-    const subcategoryValue = toKebabCase(subcategory);
-
     try {
-      await interaction.client.db
+      await db
         .insert(subcategories)
         .values({
-          guild: interaction.guildId!,
+          guild,
           category: selectedCategory.id,
           value: subcategoryValue,
           name: subcategoryName,
@@ -118,7 +140,7 @@ const command: SlashCommand = {
       return;
     }
 
-    let message = addedCategory
+    let message = !existing
       ? `De categorie ${categoryName} (${categoryValue}) is toegevoegd\n`
       : "";
     message += `De subcategorie ${subcategoryName} (${subcategoryValue}) is toegevoegd aan de categorie ${selectedCategory.name} (${selectedCategory.value})`;
