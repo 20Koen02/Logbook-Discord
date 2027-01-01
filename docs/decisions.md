@@ -21,19 +21,30 @@ Monthly recaps compare adjacent calendar months, including January and December.
 Rankings and growth count entries so that unrelated units remain comparable.
 The daily record and milestone totals reset each January.
 
+## Admin permissions
+
+`/set-channel` requires Manage Server. All other admin commands use
+[logbookAdmin](../src/util/logbook-admin.ts) to check View Channel and Manage
+Messages in the configured logbook channel, including for autocomplete.
+Discord can still show the command name outside that channel.
+
 ## Milestones
 
-Milestones start disabled. Server managers use `/mijlpalen` with `zoeken` to
-view an active subcategory’s settings. Set `aantallen` to a comma-separated
-list of positive integers to replace the thresholds, or `uit` to clear them.
+Milestones start disabled. Logbook moderators use `/mijlpalen` with `zoeken` to
+view an active subcategory’s settings. Set `interval:25` to celebrate each
+multiple of 25 throughout the year, or `interval:0` to disable milestones.
 The optional `tekst` replaces the words after the number in the announcement.
 Omitting it keeps the existing wording or uses the unit and subcategory name.
+
+Upgrading from threshold lists clears those settings and keeps recorded
+milestones. Set an interval to enable future milestones again.
 
 The settings persist across years on the subcategory itself. Reusing the name
 of an archived subcategory starts a separate history with no settings. The
 yearly total resets in January. Changing settings does not post old milestones.
 Recaps list all thresholds recorded at the time of each log, in date order,
-with their original wording. Later settings changes cannot rewrite them.
+with their original wording. A single log crossing more than ten milestones
+appears as a range with its interval. Later settings changes cannot rewrite them.
 
 Each saved log celebrates at most the highest threshold it crosses. The bot
 claims every crossed threshold before sending. A failed milestone send is

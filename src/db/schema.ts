@@ -96,7 +96,7 @@ export const subcategories = sqliteTable(
     value: text().notNull(), // kebab-case of label
     unit: text(), // bijv. euro of maanden
     milestones: text({ mode: "json" }).$type<{
-      thresholds: number[];
+      interval: number;
       label?: string;
     }>(),
   },
@@ -117,6 +117,11 @@ export const announcements = sqliteTable(
       .references(() => guilds.id),
     key: text().notNull(),
     milestone_title: text(),
+    milestone_range: text({ mode: "json" }).$type<{
+      first: number;
+      interval: number;
+      label: string;
+    }>(),
     channel_id: text(),
     message_id: text(),
     log_id: text().references(() => logs.id, { onDelete: "set null" }),

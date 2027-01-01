@@ -1,11 +1,9 @@
 import {
   ApplicationCommandType,
   InteractionContextType,
-  PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types.js";
-import { checkGuildOk } from "../../util/check-guild.js";
+import { logbookAdmin } from "../../util/logbook-admin.js";
 import { reply } from "../../util/reply.js";
 import { confirmArchive } from "../../util/archive.js";
 import {
@@ -13,12 +11,11 @@ import {
   getCategoryById,
 } from "../../util/category-utils.js";
 
-const command: SlashCommand = {
+const command = logbookAdmin({
   type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("remove-categorie")
     .setDescription("Archiveer een categorie inclusief alle subcategorieën")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild)
     .addStringOption((option) =>
       option
@@ -29,10 +26,6 @@ const command: SlashCommand = {
     ),
   autocomplete: categoryAutocomplete,
   execute: async (interaction) => {
-    if (!(await checkGuildOk(interaction))) {
-      await reply(interaction, "Logboek kanaal is nog niet ingesteld!");
-      return;
-    }
     const [category] = await getCategoryById(
       interaction,
       interaction.options.getString("categorie", true),
@@ -43,5 +36,5 @@ const command: SlashCommand = {
     }
     await confirmArchive(interaction, category);
   },
-};
+});
 export default command;

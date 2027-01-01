@@ -1,4 +1,4 @@
-import { MessageFlags, PermissionFlagsBits } from "discord.js";
+import { MessageFlags } from "discord.js";
 import { expect, it, vi } from "vitest";
 import command from "../src/commands/admin/maandoverzicht.js";
 import { guilds, logs } from "../src/db/schema.js";
@@ -35,9 +35,6 @@ it("starts off, opts in by Amsterdam month and never backfills earlier months", 
     });
     return admin.reply.mock.calls[0]![0].content;
   };
-  expect(command.command.toJSON().default_member_permissions).toBe(
-    String(PermissionFlagsBits.ManageGuild),
-  );
   await db
     .insert(logs)
     .values([

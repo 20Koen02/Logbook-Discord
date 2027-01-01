@@ -1,10 +1,13 @@
-import type { ChatInputCommandInteraction } from "discord.js";
-import { type SendableChannels } from "discord.js";
+import type {
+  AutocompleteInteraction,
+  ChatInputCommandInteraction,
+  SendableChannels,
+} from "discord.js";
 import { guilds } from "../db/schema.js";
 import { eq } from "drizzle-orm";
 
 export const checkGuildOk = async (
-  interaction: ChatInputCommandInteraction,
+  interaction: ChatInputCommandInteraction | AutocompleteInteraction,
 ): Promise<SendableChannels | null> => {
   // get guild from database
   const [guild] = await interaction.client.db

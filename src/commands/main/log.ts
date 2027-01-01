@@ -159,7 +159,7 @@ const command: SlashCommand = {
         .select({ id: subcategories.id })
         .from(subcategories)
         .where(active);
-      // An admin can change thresholds while the duplicate prompt is open.
+      // An admin can change the interval while the duplicate prompt is open.
       const settings = db
         .select({ milestones: subcategories.milestones })
         .from(subcategories)

@@ -15,6 +15,20 @@
       "when": 1798720401750,
       "tag": "0001_reporting",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798803053216,
+      "tag": "0002_milestone_intervals",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798803114042,
+      "tag": "0003_milestone_ranges",
+      "breakpoints": true
     }
   ]
 }

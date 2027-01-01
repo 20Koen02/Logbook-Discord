@@ -146,3 +146,35 @@ it("stops before changing an existing database if the snapshot cannot be created
     db.$client.close();
   }
 });
+
+it("clears existing milestone threshold lists", async () => {
+  const { url, run } = await fixture();
+  const db = drizzle(url);
+  try {
+    for (const file of migrations.slice(0, 2))
+      await db.$client.migrate(file.sql);
+    await db.$client.batch([
+      "insert into guilds(id) values ('g')",
+      "insert into categories(id,guild,name,value) values ('c','g','Events','events')",
+      ...[[25, 50, 75], [10, 25, 50], [7]].map((thresholds, i) => ({
+        sql: "insert into subcategories(id,guild,category,name,value,milestones) values (?, 'g', 'c','Item',?,?)",
+        args: [
+          String(i),
+          String(i),
+          JSON.stringify({ thresholds, label: "ritten" }),
+        ],
+      })),
+    ]);
+    await run();
+    const result = await db.$client.execute(
+      "select milestones from subcategories order by id",
+    );
+    expect(result.rows.map((row) => row.milestones)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  } finally {
+    db.$client.close();
+  }
+});

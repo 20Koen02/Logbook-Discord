@@ -57,6 +57,36 @@ function history(db: Client["db"], entry: Logs, year: number) {
   );
 }
 
+const format = (value: number) => value.toLocaleString("nl-NL");
+
+// Keep one unusually large log from producing an unbounded insert and recap image.
+// Ten rows already take up about half a standard monthly recap.
+const individualRows = 10;
+function milestoneRows(
+  first: number,
+  last: number,
+  interval: number,
+  label: string,
+) {
+  const count = (last - first) / interval + 1;
+  if (count > individualRows)
+    return [
+      {
+        threshold: last,
+        milestone_range: { first, interval, label },
+        milestone_title: `${format(first)}–${format(last)} (per ${format(interval)}) ${label}`,
+      },
+    ];
+  return Array.from({ length: count }, (_, i) => {
+    const threshold = first + i * interval;
+    return {
+      threshold,
+      milestone_range: null,
+      milestone_title: `${format(threshold)} ${label}`,
+    };
+  });
+}
+
 export async function announceMilestone(
   db: Client["db"],
   channel: SendableChannels,
@@ -69,19 +99,20 @@ export async function announceMilestone(
   const index = rows.findIndex((row) => row.id === entry.id);
   if (index < 0) return;
   const before = rows.slice(0, index).reduce((sum, row) => sum + row.amount, 0);
-  const crossed = subcategory.milestones.thresholds.filter(
-    (n) => before < n && before + entry.amount >= n,
-  );
-  const threshold = crossed.at(-1);
-  if (!threshold) return;
+  const { interval } = subcategory.milestones;
+  const first = (Math.floor(before / interval) + 1) * interval;
+  const threshold = Math.floor((before + entry.amount) / interval) * interval;
+  if (threshold < first) return;
 
   const label = milestoneLabel(subcategory);
-  const records = crossed.map((n) => ({
-    guild: entry.guild,
-    key: milestonePrefix(year, entry.subcategory) + n,
-    log_id: entry.id,
-    milestone_title: `${n.toLocaleString("nl-NL")} ${label}`,
-  }));
+  const records = milestoneRows(first, threshold, interval, label).map(
+    ({ threshold: n, ...row }) => ({
+      ...row,
+      guild: entry.guild,
+      key: milestonePrefix(year, entry.subcategory) + n,
+      log_id: entry.id,
+    }),
+  );
   const claimed = await db
     .insert(announcements)
     .values(records)
@@ -107,7 +138,7 @@ export async function announceMilestone(
   }
   const embed = new EmbedBuilder()
     .setColor(getThemeColor())
-    .setTitle(`${highest.milestone_title}!`)
+    .setTitle(`${format(threshold)} ${label}!`)
     .setDescription(lines.join("\n"));
   const message = await channel.send({ embeds: [embed] });
   const [tracked] = await db
@@ -157,22 +188,59 @@ export async function reconcileMilestones(client: Client, deleted: Logs[]) {
   for (const [prefix, { entry, year }] of affected) {
     const inGuild = eq(announcements.guild, entry.guild);
     const records = await db
-      .select({ key: announcements.key, log: announcements.log_id })
+      .select({
+        key: announcements.key,
+        log: announcements.log_id,
+        range: announcements.milestone_range,
+      })
       .from(announcements)
       .where(and(inGuild, sql`instr(${announcements.key},${prefix}) = 1`));
     if (!records.length) continue;
     const rows = await history(db, entry, year);
     const revoked: string[] = [];
+    let total = 0;
+    const totals = rows.map((row) => {
+      total += row.amount;
+      return { id: row.id, total };
+    });
     for (const record of records) {
       const threshold = Number(record.key.slice(prefix.length));
-      let total = 0;
-      const crossing = rows.find((row) => {
-        total += row.amount;
-        return total >= threshold;
-      });
-      if (!crossing) {
-        revoked.push(record.key);
-      } else if (crossing.id !== record.log) {
+      const crossing = totals.find((row) => row.total >= threshold);
+      if (!crossing) revoked.push(record.key);
+      if (crossing?.id === record.log) continue;
+      if (record.range) {
+        // A corrected range can span multiple surviving logs and calendar months.
+        const { interval, label } = record.range;
+        let first = record.range.first;
+        for (const row of totals) {
+          if (row.total < first) continue;
+          const last = Math.min(
+            threshold,
+            Math.floor(row.total / interval) * interval,
+          );
+          const kept = milestoneRows(first, last, interval, label);
+          await db
+            .insert(announcements)
+            .values(
+              kept.map(({ threshold: n, ...item }) => ({
+                ...item,
+                guild: entry.guild,
+                key: prefix + n,
+                log_id: row.id,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: [announcements.guild, announcements.key],
+              set: {
+                log_id: row.id,
+                milestone_title: sql`excluded.milestone_title`,
+                milestone_range: sql`excluded.milestone_range`,
+              },
+            });
+          if (last === threshold) break;
+          first = last + interval;
+        }
+      } else if (crossing) {
         await db
           .update(announcements)
           .set({ log_id: crossing.id })

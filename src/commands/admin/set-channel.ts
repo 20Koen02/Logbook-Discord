@@ -20,6 +20,16 @@ const command: SlashCommand = {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild),
   execute: async (interaction) => {
+    if (
+      !interaction.inCachedGuild() ||
+      !interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)
+    ) {
+      await reply(
+        interaction,
+        "Je hebt de toestemming ‘Server beheren’ nodig om het logboekkanaal te wijzigen.",
+      );
+      return;
+    }
     const { client, channelId } = interaction;
     const guildId = interaction.guildId!;
     const [guild] = await client.db

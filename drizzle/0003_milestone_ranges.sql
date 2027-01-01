@@ -1,0 +1,1 @@
+ALTER TABLE `announcements` ADD `milestone_range` text;

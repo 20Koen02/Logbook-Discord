@@ -149,7 +149,7 @@ describe.each(["single", "bulk"] as const)("%s message deletion", (mode) => {
       f.send.mockResolvedValueOnce({ id: "announcement-" + row.id });
       await announceMilestone(db, channel, row, {
         ...book.subcategory,
-        milestones: { thresholds: [25, 50] },
+        milestones: { interval: 25 },
       });
     }
     await db.update(guilds).set({ log_channel: "new-channel" });
@@ -194,7 +194,7 @@ describe.each(["single", "bulk"] as const)("%s message deletion", (mode) => {
       .returning();
     await announceMilestone(db, channel, first!, {
       ...book.subcategory,
-      milestones: { thresholds: [50] },
+      milestones: { interval: 50 },
     });
     await deleteMessages(f, ["message-first"]);
     expect(f.deleteAnnouncement).not.toHaveBeenCalled();

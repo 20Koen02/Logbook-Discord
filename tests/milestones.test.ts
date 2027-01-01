@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import settings from "../src/commands/admin/mijlpalen.js";
 import { deleteLogs } from "../src/util/delete-logs.js";
 import { monthlySummary } from "../src/util/monthly-recap.js";
-import { MessageFlags, PermissionFlagsBits } from "discord.js";
+import { ApplicationCommandOptionType, MessageFlags } from "discord.js";
 import log from "../src/commands/main/log.js";
 import { announcements, logs, subcategories } from "../src/db/schema.js";
 import { announceMilestone } from "../src/util/milestones.js";
@@ -26,7 +26,8 @@ it("celebrates the highest crossed threshold and compares the first matching day
     .where(eq(subcategories.id, book.subcategory.id));
   await settings.execute(
     createDiscord(db, {
-      strings: { zoeken: book.subcategory.id, aantallen: "25, 50, 100" },
+      strings: { zoeken: book.subcategory.id },
+      interval: 25,
     }).interaction,
   );
   await db.insert(logs).values([
@@ -95,7 +96,7 @@ it("claims a crossing once even for simultaneous deliveries in the same second",
   const notify = (row: typeof logs.$inferSelect) =>
     announceMilestone(db, channel, row, {
       ...book.subcategory,
-      milestones: { thresholds: [10] },
+      milestones: { interval: 10 },
     });
   await Promise.all([notify(first!), notify(second!), notify(second!)]);
   expect(f.send).toHaveBeenCalledTimes(1);
@@ -110,7 +111,7 @@ it("keeps the log and updates the board when the milestone send fails", async ()
   const book = await seedLogbook(db);
   await db
     .update(subcategories)
-    .set({ name: "AVB Behaald", milestones: { thresholds: [10] } });
+    .set({ name: "AVB Behaald", milestones: { interval: 10 } });
   const f = createDiscord(db, {
     strings: { zoeken: book.subcategory.id, bewijs: "AVB" },
     amount: 10,
@@ -139,7 +140,8 @@ it("starts disabled even for a previously hardcoded name", async () => {
   expect(await db.$count(announcements)).toBe(0);
   await settings.execute(
     createDiscord(db, {
-      strings: { zoeken: book.subcategory.id, aantallen: "25,50" },
+      strings: { zoeken: book.subcategory.id },
+      interval: 25,
     }).interaction,
   );
   expect(
@@ -147,18 +149,30 @@ it("starts disabled even for a previously hardcoded name", async () => {
   ).toEqual([]);
 });
 
-it("lets admins inspect, set, replace and disable exact thresholds on one subcategory", async () => {
+it("lets admins inspect, set, replace and disable the interval on one subcategory", async () => {
   const db = await createDatabase();
   const book = await seedLogbook(db);
   const other = await seedLogbook(db, "b");
   const sibling = { ...book.subcategory, id: "same-name", value: "sibling" };
   await db.insert(subcategories).values(sibling);
-  expect(settings.command.toJSON().default_member_permissions).toBe(
-    String(PermissionFlagsBits.ManageGuild),
-  );
-  async function configure(options: Record<string, string>) {
+  expect(
+    settings.command.toJSON().options?.map((o) => [o.name, o.type]),
+  ).toEqual([
+    ["zoeken", ApplicationCommandOptionType.String],
+    ["interval", ApplicationCommandOptionType.Integer],
+    ["tekst", ApplicationCommandOptionType.String],
+  ]);
+  async function configure(options: {
+    zoeken?: string;
+    interval?: number;
+    tekst?: string;
+  }) {
     const f = createDiscord(db, {
-      strings: { zoeken: book.subcategory.id, ...options },
+      strings: {
+        zoeken: options.zoeken ?? book.subcategory.id,
+        ...(options.tekst ? { tekst: options.tekst } : {}),
+      },
+      interval: options.interval,
     });
     await settings.execute(f.interaction);
     expect(f.reply).toHaveBeenCalledExactlyOnceWith({
@@ -170,26 +184,26 @@ it("lets admins inspect, set, replace and disable exact thresholds on one subcat
   expect(await configure({})).toContain("staan uit");
   expect(
     await configure({
-      aantallen: "39, 7, 18,7",
+      interval: 7,
       tekst: "evenementen georganiseerd",
     }),
-  ).toContain("7, 18, 39");
+  ).toContain("veelvoud van **7**");
   expect(await configure({})).toContain("7 evenementen georganiseerd!");
-  expect(await configure({ aantallen: "13,22" })).toContain(
+  expect(await configure({ interval: 13 })).toContain(
     "13 evenementen georganiseerd!",
   );
   expect(await configure({ tekst: "meetings" })).toContain("13 meetings!");
   expect(
-    await configure({ zoeken: other.subcategory.id, aantallen: "12" }),
+    await configure({ zoeken: other.subcategory.id, interval: 12 }),
   ).toContain("niet gevonden");
   const rows = await db.select().from(subcategories);
   expect(rows).toContainEqual({
     ...book.subcategory,
-    milestones: { thresholds: [13, 22], label: "meetings" },
+    milestones: { interval: 13, label: "meetings" },
   });
   expect(rows).toContainEqual(other.subcategory);
   expect(rows).toContainEqual(sibling);
-  expect(await configure({ aantallen: "uit" })).toContain("staan uit");
+  expect(await configure({ interval: 0 })).toContain("staan uit");
   expect(await db.select().from(subcategories)).toContainEqual(
     book.subcategory,
   );
@@ -197,39 +211,35 @@ it("lets admins inspect, set, replace and disable exact thresholds on one subcat
     .update(subcategories)
     .set({ archived: true })
     .where(eq(subcategories.id, book.subcategory.id));
-  expect(await configure({ aantallen: "20" })).toContain("niet gevonden");
+  expect(await configure({ interval: 20 })).toContain("niet gevonden");
 });
 
-it("rejects malformed or unsafe numbers without changing the saved list", async () => {
+it("rejects malformed or unsafe numbers without changing the saved interval", async () => {
   const db = await createDatabase();
   const book = await seedLogbook(db);
-  await db.update(subcategories).set({ milestones: { thresholds: [17] } });
-  for (const aantallen of [
-    "",
-    "0",
-    "7, -1",
-    "3,4.2",
-    "7,,11",
-    "7,",
-    "1e3",
-    "0x20",
-    "9007199254740992",
-    "onzin",
+  await db.update(subcategories).set({ milestones: { interval: 17 } });
+  for (const interval of [
+    -1,
+    1.5,
+    NaN,
+    Infinity,
+    Number.MAX_SAFE_INTEGER + 1,
   ]) {
     const f = createDiscord(db, {
-      strings: { zoeken: book.subcategory.id, aantallen },
+      strings: { zoeken: book.subcategory.id },
+      interval,
     });
     await settings.execute(f.interaction);
     expect(f.reply.mock.calls[0]![0].content).toContain(
-      "positieve gehele getallen",
+      "positief geheel getal",
     );
   }
   expect((await db.select().from(subcategories))[0]?.milestones).toEqual({
-    thresholds: [17],
+    interval: 17,
   });
 });
 
-it("uses the same custom thresholds and wording for live announcements and recaps after a rename", async () => {
+it("uses the same custom intervals and wording for live announcements and recaps after a rename", async () => {
   freezeTime();
   const db = await createDatabase();
   const book = await seedLogbook(db);
@@ -237,9 +247,9 @@ it("uses the same custom thresholds and wording for live announcements and recap
     createDiscord(db, {
       strings: {
         zoeken: book.subcategory.id,
-        aantallen: "17,41",
         tekst: "ritten voltooid",
       },
+      interval: 17,
     }).interaction,
   );
   await db.update(subcategories).set({ name: "Clubritten" });
@@ -251,9 +261,9 @@ it("uses the same custom thresholds and wording for live announcements and recap
   expect(f.send.mock.calls[1]![0].embeds[0].toJSON().title).toBe(
     "17 ritten voltooid!",
   );
-  for (const aantallen of ["5,10,15", "uit"]) {
+  for (const interval of [5, 0]) {
     await settings.execute(
-      createDiscord(db, { strings: { zoeken: book.subcategory.id, aantallen } })
+      createDiscord(db, { strings: { zoeken: book.subcategory.id }, interval })
         .interaction,
     );
     expect(
@@ -273,13 +283,13 @@ it("records the settings at save time even when they change during Discord inter
   f.send.mockImplementationOnce(async () => {
     await db
       .update(subcategories)
-      .set({ milestones: { thresholds: [8], label: "ritten" } });
+      .set({ milestones: { interval: 8, label: "ritten" } });
     return { id: "posted", react: f.react };
   });
   f.editReply.mockImplementationOnce(async () => {
     await db
       .update(subcategories)
-      .set({ milestones: { thresholds: [5], label: "nieuw" } });
+      .set({ milestones: { interval: 5, label: "nieuw" } });
   });
   await log.execute(f.interaction);
   expect(f.send.mock.calls[1]![0].embeds[0].toJSON().title).toBe("8 ritten!");
@@ -304,8 +314,68 @@ it("removes a milestone revoked during the Discord send", async () => {
   });
   await announceMilestone(db, channel, entry!, {
     ...book.subcategory,
-    milestones: { thresholds: [50] },
+    milestones: { interval: 50 },
   });
   expect(f.deleteMessage).toHaveBeenCalledTimes(1);
   expect(await db.$count(announcements)).toBe(0);
+});
+
+it("continues at every multiple beyond the original examples and skips intermediate totals", async () => {
+  const db = await createDatabase();
+  const book = await seedLogbook(db);
+  const f = createDiscord(db);
+  const channel = f.interaction.channel;
+  if (!channel?.isSendable()) throw new Error("Missing test channel");
+  await db.insert(logs).values(logEntry(book, "prior", { amount: 2499 }));
+  const [first, second, third] = await db
+    .insert(logs)
+    .values([
+      logEntry(book, "first"),
+      logEntry(book, "second", { amount: 24 }),
+      logEntry(book, "third"),
+    ])
+    .returning();
+  const sub = { ...book.subcategory, milestones: { interval: 25 } };
+  for (const row of [first!, second!, third!])
+    await announceMilestone(db, channel, row, sub);
+  expect(
+    f.send.mock.calls.map(([payload]) => payload.embeds[0].toJSON().title),
+  ).toEqual(["2.500 Events bereikt!", "2.525 Events bereikt!"]);
+});
+
+it("summarizes large jumps and keeps earned multiples after a correction", async () => {
+  const db = await createDatabase();
+  const book = await seedLogbook(db);
+  const f = createDiscord(db);
+  const channel = f.interaction.channel;
+  if (!channel?.isSendable()) throw new Error("Missing test channel");
+  const [jump] = await db
+    .insert(logs)
+    .values([
+      logEntry(book, "jump", { amount: 1_000_000_000 }),
+      logEntry(book, "later", { amount: 2 }),
+      logEntry(book, "july", { amount: 15, created_at: "2026-07-01 10:00:00" }),
+    ])
+    .returning();
+  await announceMilestone(db, channel, jump!, {
+    ...book.subcategory,
+    milestones: { interval: 1 },
+  });
+  expect(f.send.mock.calls[0]![0].embeds[0].toJSON().title).toBe(
+    "1.000.000.000 Events bereikt!",
+  );
+  expect(
+    (await monthlySummary(db, book.guild.id, 2026, 5))?.milestones,
+  ).toEqual([
+    { date: "15 juni", title: "1–1.000.000.000 (per 1) Events bereikt" },
+  ]);
+  await deleteLogs(f.client, book.guild.id, [jump!.log_message]);
+  expect(
+    (await monthlySummary(db, book.guild.id, 2026, 5))?.milestones.map(
+      (m) => m.title,
+    ),
+  ).toEqual(["1 Events bereikt", "2 Events bereikt"]);
+  expect(
+    (await monthlySummary(db, book.guild.id, 2026, 6))?.milestones,
+  ).toEqual([{ date: "1 juli", title: "3–17 (per 1) Events bereikt" }]);
 });

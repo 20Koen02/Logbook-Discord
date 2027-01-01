@@ -1,23 +1,21 @@
 import {
   ApplicationCommandType,
   InteractionContextType,
-  PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { guilds } from "../../db/schema.js";
-import type { SlashCommand } from "../../types.js";
+import { logbookAdmin } from "../../util/logbook-admin.js";
 import { reply } from "../../util/reply.js";
 import { reportingDay, toSqliteTimestamp } from "../../util/reporting-time.js";
 
-const command: SlashCommand = {
+const command = logbookAdmin({
   type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("maandoverzicht")
     .setDescription(
       "Bekijk of wijzig de automatische plaatsing van het maandoverzicht",
     )
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild)
     .addStringOption((option) =>
       option
@@ -72,5 +70,5 @@ const command: SlashCommand = {
       `Het automatische maandoverzicht staat aan vanaf ${firstMonth}. De bot plaatst het overzicht op de eerste dag van de volgende maand om 09:00 (Amsterdam) in <#${guild.log_channel}>.`,
     );
   },
-};
+});
 export default command;

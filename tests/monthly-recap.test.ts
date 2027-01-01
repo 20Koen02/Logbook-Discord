@@ -42,7 +42,7 @@ it("compares January with December by entry count and resets annual milestones a
     .update(subcategories)
     .set({
       name: "Circuitdagen",
-      milestones: { thresholds: [25, 50, 100] },
+      milestones: { interval: 25 },
     })
     .returning();
   const entries = await db
@@ -93,7 +93,9 @@ it("compares January with December by entry count and resets annual milestones a
   expect(february?.highlights).toEqual([]);
   expect(february?.milestones).toEqual([
     { date: "1 februari", title: "50 Circuitdagen bereikt" },
+    { date: "1 februari", title: "75 Circuitdagen bereikt" },
     { date: "1 februari", title: "100 Circuitdagen bereikt" },
+    { date: "1 februari", title: "125 Circuitdagen bereikt" },
   ]);
 });
 
@@ -223,14 +225,14 @@ it("lists every earned threshold in date order without comparing unrelated units
       unit: null,
       milestones:
         entry.subcategory === "riders"
-          ? { thresholds: [25, 50], label: "rijbewijzen behaald" }
-          : { thresholds: [10, 500], label: "euro gedoneerd" },
+          ? { interval: 25, label: "rijbewijzen behaald" }
+          : { interval: 250, label: "euro gedoneerd" },
     });
   }
   const summary = await monthlySummary(db, book.guild.id, 2027, 0);
   expect(summary?.subtitle).toContain("2 logs");
   expect(summary?.milestones).toEqual([
-    { date: "3 januari", title: "10 euro gedoneerd" },
+    { date: "3 januari", title: "250 euro gedoneerd" },
     { date: "3 januari", title: "500 euro gedoneerd" },
     { date: "31 januari", title: "25 rijbewijzen behaald" },
     { date: "31 januari", title: "50 rijbewijzen behaald" },

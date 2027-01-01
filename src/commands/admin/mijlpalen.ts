@@ -1,12 +1,11 @@
 import {
   ApplicationCommandType,
   InteractionContextType,
-  PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
 import { and, eq } from "drizzle-orm";
 import { subcategories, type Subcategories } from "../../db/schema.js";
-import type { SlashCommand } from "../../types.js";
+import { logbookAdmin } from "../../util/logbook-admin.js";
 import {
   executeGetCategoryAndSubcategory,
   searchAutocomplete,
@@ -14,32 +13,20 @@ import {
 import { milestoneLabel } from "../../util/milestones.js";
 import { reply } from "../../util/reply.js";
 
-function parseThresholds(input: string) {
-  const thresholds = new Set<number>();
-  for (const part of input.split(",")) {
-    const value = part.trim();
-    const amount = Number(value);
-    if (!/^\d+$/.test(value) || !Number.isSafeInteger(amount) || amount < 1)
-      return;
-    thresholds.add(amount);
-  }
-  return [...thresholds].sort((a, b) => a - b);
-}
-
 function describe(subcategory: Subcategories) {
   const { milestones, name } = subcategory;
   if (!milestones) return `Mijlpalen voor **${name}** staan uit.`;
-  return `Mijlpalen voor **${name}**: ${milestones.thresholds.join(", ")}.\nVoorbeeld: **${milestones.thresholds[0]!.toLocaleString("nl-NL")} ${milestoneLabel(subcategory)}!**`;
+  const interval = milestones.interval.toLocaleString("nl-NL");
+  return `Mijlpalen voor **${name}** bij elk veelvoud van **${interval}**.\nVoorbeeld: **${interval} ${milestoneLabel(subcategory)}!**`;
 }
 
-const command: SlashCommand = {
+const command = logbookAdmin({
   type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("mijlpalen")
     .setDescription(
       "Bekijk of wijzig de jaarlijkse mijlpalen voor een subcategorie",
     )
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild)
     .addStringOption((option) =>
       option
@@ -48,13 +35,13 @@ const command: SlashCommand = {
         .setRequired(true)
         .setAutocomplete(true),
     )
-    .addStringOption((option) =>
+    .addIntegerOption((option) =>
       option
-        .setName("aantallen")
+        .setName("interval")
         .setDescription(
-          "Vervang alle mijlpalen (bijv. 25, 50, 100), vul ‘uit’ in of laat leeg om ze te bekijken",
+          "Vier elk veelvoud van dit aantal. Vul 0 in om mijlpalen uit te zetten.",
         )
-        .setMaxLength(500),
+        .setMinValue(0),
     )
     .addStringOption((option) =>
       option
@@ -72,14 +59,14 @@ const command: SlashCommand = {
     );
     if (!selection) return;
     const { subcategory } = selection;
-    const input = interaction.options.getString("aantallen")?.trim();
+    const input = interaction.options.getInteger("interval");
     const label = interaction.options.getString("tekst")?.trim();
-    if (input === undefined && label === undefined) {
+    if (input === null && label === undefined) {
       await reply(interaction, describe(subcategory));
       return;
     }
     let milestones: Subcategories["milestones"] = null;
-    if (input?.toLowerCase() === "uit") {
+    if (input === 0) {
       if (label !== undefined) {
         await reply(
           interaction,
@@ -88,14 +75,15 @@ const command: SlashCommand = {
         return;
       }
     } else {
-      const thresholds =
-        input === undefined
-          ? subcategory.milestones?.thresholds
-          : parseThresholds(input);
-      if (!thresholds) {
+      const interval = input ?? subcategory.milestones?.interval;
+      if (
+        interval === undefined ||
+        !Number.isSafeInteger(interval) ||
+        interval < 1
+      ) {
         await reply(
           interaction,
-          "Vul positieve gehele getallen in, gescheiden door komma’s, bijvoorbeeld 25, 50, 100.",
+          "Vul een positief geheel getal in als interval.",
         );
         return;
       }
@@ -104,7 +92,7 @@ const command: SlashCommand = {
         return;
       }
       milestones = {
-        thresholds,
+        interval,
         label: label ?? subcategory.milestones?.label,
       };
     }
@@ -124,6 +112,6 @@ const command: SlashCommand = {
       updated ? describe(updated) : "Subcategorie niet gevonden!",
     );
   },
-};
+});
 
 export default command;

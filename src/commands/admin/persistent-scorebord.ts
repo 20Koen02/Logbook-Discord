@@ -1,30 +1,20 @@
 import {
   ApplicationCommandType,
   InteractionContextType,
-  PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types.js";
+import { logbookAdmin } from "../../util/logbook-admin.js";
 import { guilds } from "../../db/schema.js";
 import { generateScoreboardEmbed } from "../../util/scoreboard-utils.js";
-import { checkGuildOk } from "../../util/check-guild.js";
 import { reply } from "../../util/reply.js";
 
-const command: SlashCommand = {
+const command = logbookAdmin({
   type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("persistent-scorebord")
     .setDescription("Maakt een scorebord aan die door de bot wordt bijgewerkt")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild),
-  execute: async (interaction) => {
-    const logbookChannel = await checkGuildOk(interaction);
-
-    if (!logbookChannel) {
-      await reply(interaction, "Logboek kanaal is nog niet ingesteld!");
-      return;
-    }
-
+  execute: async (interaction, logbookChannel) => {
     const embed = await generateScoreboardEmbed(
       interaction.client,
       interaction.guildId!,
@@ -46,6 +36,6 @@ const command: SlashCommand = {
       `Scoreboard bericht is succesvol toegevoegd: ${sbMessage.url}`,
     );
   },
-};
+});
 
 export default command;

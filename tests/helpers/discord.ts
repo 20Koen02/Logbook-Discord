@@ -1,3 +1,4 @@
+import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import type { ChatInputCommandInteraction, Client, User } from "discord.js";
 import { vi } from "vitest";
 
@@ -10,6 +11,7 @@ export function createDiscord(
       string,
       Pick<User, "id" | "username" | "displayAvatarURL">
     >,
+    interval = null as number | null,
     amount = 1,
   } = {},
 ) {
@@ -21,7 +23,17 @@ export function createDiscord(
     .fn()
     .mockResolvedValue({ id: "new-message", react, delete: deleteMessage });
   const deleteAnnouncement = vi.fn().mockResolvedValue(undefined);
+  const permissionsFor = vi
+    .fn()
+    .mockReturnValue(
+      new PermissionsBitField([
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.ManageMessages,
+      ]),
+    );
   const channel = {
+    guildId,
+    permissionsFor,
     id: "channel-a",
     isSendable: () => true,
     send,
@@ -49,6 +61,10 @@ export function createDiscord(
     client,
     guildId,
     guild: { name: "Test community" },
+    inCachedGuild: () => true,
+    member: {
+      permissions: new PermissionsBitField(PermissionFlagsBits.ManageGuild),
+    },
     channelId: channel.id,
     channel,
     user: {
@@ -61,7 +77,7 @@ export function createDiscord(
       getString: (name: string) => strings[name] ?? null,
       getUser: (name: string) => users[name] ?? null,
       getNumber: () => amount,
-      getInteger: () => amount,
+      getInteger: (name: string) => (name === "interval" ? interval : amount),
     },
     replied: false,
     deferred: false,

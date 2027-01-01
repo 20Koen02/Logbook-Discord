@@ -1,13 +1,11 @@
 import {
   ApplicationCommandType,
   InteractionContextType,
-  PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import type { SlashCommand } from "../../types.js";
+import { logbookAdmin } from "../../util/logbook-admin.js";
 import { capitalize, toKebabCase } from "../../util/util.js";
 import { and, eq, gte, lte } from "drizzle-orm";
-import { checkGuildOk } from "../../util/check-guild.js";
 import { categoryAutocomplete } from "../../util/category-utils.js";
 import {
   getReportingPeriod,
@@ -18,12 +16,11 @@ import { mutateScoreboard } from "../../util/scoreboard-utils.js";
 import { reply } from "../../util/reply.js";
 import { logger } from "../../logger.js";
 
-const command: SlashCommand = {
+const command = logbookAdmin({
   type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("add-categorie")
     .setDescription("Voeg een categorie en subcategorie toe aan het logboek")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setContexts(InteractionContextType.Guild)
     .addStringOption((option) =>
       option
@@ -40,11 +37,6 @@ const command: SlashCommand = {
     ),
   autocomplete: categoryAutocomplete,
   execute: async (interaction) => {
-    if (!(await checkGuildOk(interaction))) {
-      await reply(interaction, "Logboek kanaal is nog niet ingesteld!");
-      return;
-    }
-
     const category = interaction.options.getString("categorie", true);
     const categoryName = capitalize(category);
     const categoryValue = toKebabCase(category);
@@ -148,6 +140,6 @@ const command: SlashCommand = {
     await reply(interaction, message);
     await mutateScoreboard(interaction.client, interaction.guildId!);
   },
-};
+});
 
 export default command;
