@@ -6,18 +6,26 @@ import {
 } from "discord.js";
 import type { SlashCommand } from "../../types.js";
 import { generateScoreboardEmbed } from "../../util/scoreboard-utils.js";
+import {
+  autocompleteReportYear,
+  reportYearOption,
+} from "../../util/report-year.js";
 
 const command: SlashCommand = {
   type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("scorebord")
-    .setDescription("Lijst van alle categorieën met de totale score")
-    .setContexts(InteractionContextType.Guild),
+    .setDescription("Lijst van categorieën met de totale score")
+    .setContexts(InteractionContextType.Guild)
+    .addIntegerOption(reportYearOption),
+
+  autocomplete: autocompleteReportYear,
 
   execute: async (interaction) => {
     const embed = await generateScoreboardEmbed(
       interaction.client,
       interaction.guildId!,
+      interaction.options.getInteger("jaar"),
     );
     await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
   },

@@ -3,9 +3,10 @@
 ## Reporting periods
 
 Scoreboards, graphs, heatmaps and logger rankings cover the current year
-through now, using `Europe/Amsterdam` calendar boundaries. Timestamps are stored
-in UTC. Month and year boundaries are converted to UTC for queries.
-Keep reporting logic on the
+through now by default. `/scorebord` and `/top-loggers` also offer years with
+logs in the current server. All reports use `Europe/Amsterdam` calendar boundaries.
+Timestamps are stored in UTC. Month and year boundaries are converted to UTC
+for queries. Keep reporting logic on the
 shared [reporting-time helpers](../src/util/reporting-time.ts) so reports agree
 around New Year and daylight-saving changes.
 
@@ -77,6 +78,6 @@ channel. Deletion handlers do not depend on message content being cached. See
 
 `/remove-categorie` and `/remove-subcategorie` archive after confirmation.
 Archiving a category also archives its children. Archived choices disappear
-from new logs and searches. Existing entries still count in current reports
-until year-end. A name can be reused once it disappears from the scoreboard.
-There is no restore command.
+from new logs and searches. Scoreboards show only subcategories with logs in
+the reported year, including archived ones. A name can be reused once it
+disappears from the current scoreboard. There is no restore command.

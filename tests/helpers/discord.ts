@@ -11,6 +11,7 @@ export function createDiscord(
       string,
       Pick<User, "id" | "username" | "displayAvatarURL">
     >,
+    year = null as number | null,
     interval = null as number | null,
     amount = 1,
   } = {},
@@ -77,7 +78,8 @@ export function createDiscord(
       getString: (name: string) => strings[name] ?? null,
       getUser: (name: string) => users[name] ?? null,
       getNumber: () => amount,
-      getInteger: (name: string) => (name === "interval" ? interval : amount),
+      getInteger: (name: string) =>
+        name === "jaar" ? year : name === "interval" ? interval : amount,
     },
     replied: false,
     deferred: false,

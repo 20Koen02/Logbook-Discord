@@ -12,7 +12,7 @@ import { createDiscord } from "./helpers/discord.js";
 
 describe("scoreboard", () => {
   beforeEach(() => freezeTime());
-  it("sums amounts, includes unused subcategories, and separates categories and guilds", async () => {
+  it("sums amounts, excludes unused subcategories, and separates categories and guilds", async () => {
     const db = await createDatabase();
     const book = await seedLogbook(db);
     const other = await seedLogbook(db, "b");
@@ -50,7 +50,7 @@ describe("scoreboard", () => {
       embed.fields!.map(({ name, value }) => [name, value]),
     );
     expect(fields.Community).toMatch(/Events:\s+11\b/);
-    expect(fields.Community).toMatch(/Unused:\s+0\b/);
+    expect(fields.Community).not.toContain("Unused");
     expect(fields.Competitions).toMatch(/Events:\s+3\b/);
   });
 

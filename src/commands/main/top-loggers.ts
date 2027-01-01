@@ -7,45 +7,44 @@ import {
 } from "discord.js";
 import type { SlashCommand } from "../../types.js";
 import { getThemeColor } from "../../util/util.js";
-import { and, count, desc, eq, gte, lte } from "drizzle-orm";
+import { count, desc } from "drizzle-orm";
 import { logs } from "../../db/schema.js";
 import { stripIndents } from "common-tags";
 import {
-  getReportingPeriod,
-  toSqliteTimestamp,
-} from "../../util/reporting-time.js";
+  autocompleteReportYear,
+  reportYearOption,
+  reportYear,
+} from "../../util/report-year.js";
 
 const command: SlashCommand = {
   type: ApplicationCommandType.ChatInput,
   command: new SlashCommandBuilder()
     .setName("top-loggers")
-    .setDescription(
-      "Lijst met de top 10 mensen die dit jaar het vaakst hebben gelogd",
-    )
-    .setContexts(InteractionContextType.Guild),
+    .setDescription("Lijst met de top 10 mensen die het vaakst hebben gelogd")
+    .setContexts(InteractionContextType.Guild)
+    .addIntegerOption(reportYearOption),
+
+  autocomplete: autocompleteReportYear,
 
   execute: async (interaction) => {
-    const { year, startOfYear, now } = getReportingPeriod();
+    const selectedYear = interaction.options.getInteger("jaar");
+    const { year, filter } = reportYear(interaction.guildId!, selectedYear);
     const topLoggers = await interaction.client.db
       .select({
         added_by: logs.added_by,
         event_count: count(logs.added_by),
       })
       .from(logs)
-      .where(
-        and(
-          eq(logs.guild, interaction.guildId!),
-          gte(logs.created_at, toSqliteTimestamp(startOfYear)),
-          lte(logs.created_at, toSqliteTimestamp(now)),
-        ),
-      )
+      .where(filter)
       .groupBy(logs.added_by)
       .orderBy(desc(count(logs.amount)))
       .limit(10);
 
     if (topLoggers.length === 0) {
       await interaction.reply({
-        content: "Er zijn dit jaar nog geen logs.",
+        content: selectedYear
+          ? `Er zijn geen logs voor ${year}.`
+          : "Er zijn dit jaar nog geen logs.",
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -67,7 +66,7 @@ const command: SlashCommand = {
       .setTitle(`Top Loggers ${year}`)
       .setDescription(
         stripIndents`
-        De top 10 mensen die dit jaar het vaakst hebben gelogd
+        De top 10 mensen die het vaakst hebben gelogd
 
         ${lines.join("\n")}
       `,

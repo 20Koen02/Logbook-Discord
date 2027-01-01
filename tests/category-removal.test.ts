@@ -226,6 +226,6 @@ it("hides archived choices, blocks stale IDs and allows fresh names after New Ye
   expect((await board()) ?? []).toEqual([]);
   await addCategory.execute(f.interaction);
   expect(await db.$count(subcategories)).toBe(2);
-  expect((await board())?.[0]?.value).toMatch(/Events:\s+0/);
+  expect((await board()) ?? []).toEqual([]);
   expect(await db.$count(logs)).toBe(1);
 });
