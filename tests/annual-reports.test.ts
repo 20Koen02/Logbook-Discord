@@ -74,7 +74,7 @@ it.each([
 
     expect(scoreboard.title).toContain(String(year));
     expect(scoreboard.fields![0]!.value).toMatch(/Events:\s+5\b/);
-    expect(scoreboard.fields![0]!.value).not.toContain("Previous years");
+    expect(scoreboard.fields![0]!.value).toMatch(/Previous years:\s+0\b/);
     const ranking = f.reply.mock.calls[0]![0].embeds[0].toJSON();
     expect(ranking.title).toContain(String(year));
     expect(ranking.description).toContain("1. <@user-a> 2 logs");
@@ -133,10 +133,19 @@ it("reports archived logs across the selected Amsterdam year only", async () => 
     ]);
   await db.update(categories).set({ archived: true });
   await db.update(subcategories).set({ archived: true });
+  await db
+    .insert(categories)
+    .values({ ...book.category, id: "new", name: "New", value: "new" });
+  await db
+    .insert(subcategories)
+    .values({ ...book.subcategory, id: "unused", category: "new" });
   const f = createDiscord(db, { year: 2025 });
+  const current = await generateScoreboardEmbed(f.client, book.guild.id, 2026);
+  expect(current.toJSON().fields?.map((field) => field.name)).toEqual(["New"]);
   await scorebord.execute(f.interaction);
   await topLoggers.execute(f.interaction);
   const board = f.reply.mock.calls[0]![0].embeds[0].toJSON();
+  expect(board.fields).toHaveLength(1);
   expect(board.title).toContain("2025");
   expect(board.fields[0].value).toMatch(/Events:\s+5\b/);
   const ranking = f.reply.mock.calls[1]![0].embeds[0].toJSON();

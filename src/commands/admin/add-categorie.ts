@@ -86,7 +86,7 @@ const command = logbookAdmin({
     if (inUse) {
       await reply(
         interaction,
-        "Deze naam staat nog op het scorebord. Je kunt hem volgend jaar opnieuw gebruiken.",
+        "Er zijn dit jaar al logs met deze naam. Je kunt hem volgend jaar opnieuw gebruiken.",
       );
       return;
     }

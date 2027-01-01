@@ -49,6 +49,7 @@ export function reportYear(guildId: string, selectedYear?: number | null) {
   const year = selectedYear ?? current.year;
   return {
     year,
+    isCurrentYear: year === current.year,
     filter: and(
       eq(logs.guild, guildId),
       gte(logs.created_at, toSqliteTimestamp(getReportingMonthStart(year, 0))),

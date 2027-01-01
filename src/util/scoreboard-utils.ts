@@ -2,7 +2,7 @@ import type { Client } from "discord.js";
 import { EmbedBuilder } from "discord.js";
 import { getThemeColor } from "./util.js";
 import { categories, guilds, logs, subcategories } from "../db/schema.js";
-import { and, eq, sum, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sum, sql } from "drizzle-orm";
 import { stripIndents } from "common-tags";
 import { reportYear } from "./report-year.js";
 
@@ -11,7 +11,7 @@ export async function generateScoreboardEmbed(
   guildId: string,
   selectedYear?: number | null,
 ): Promise<EmbedBuilder> {
-  const { year, filter } = reportYear(guildId, selectedYear);
+  const { year, isCurrentYear, filter } = reportYear(guildId, selectedYear);
   const result = await client.db
     .select({
       category: categories.name,
@@ -26,8 +26,18 @@ export async function generateScoreboardEmbed(
         eq(subcategories.guild, guildId),
       ),
     )
-    .innerJoin(logs, and(eq(subcategories.id, logs.subcategory), filter))
-    .where(eq(categories.guild, guildId))
+    .leftJoin(logs, and(eq(subcategories.id, logs.subcategory), filter))
+    .where(
+      and(
+        eq(categories.guild, guildId),
+        isCurrentYear
+          ? and(
+              eq(categories.archived, false),
+              eq(subcategories.archived, false),
+            )
+          : isNotNull(logs.id),
+      ),
+    )
     .groupBy(subcategories.id)
     .orderBy(sql`categories.rowid`, subcategories.name);
 
@@ -41,7 +51,7 @@ export async function generateScoreboardEmbed(
     if (row.subcategory.length > longestSubcategoryNameLength)
       longestSubcategoryNameLength = row.subcategory.length;
     const list = categoryMap.get(row.category) || [];
-    const amount = Number(row.amount);
+    const amount = Number(row.amount ?? 0);
     list.push({ subcategory: row.subcategory, amount });
     categoryMap.set(row.category, list);
   }
@@ -51,7 +61,11 @@ export async function generateScoreboardEmbed(
     .setTitle(`Stand Scoreboard Logboek ${year}`);
 
   if (!categoryMap.size)
-    embed.setDescription(`Er zijn geen logs voor ${year}.`);
+    embed.setDescription(
+      isCurrentYear
+        ? "Er zijn geen actieve subcategorieën."
+        : `Er zijn geen logs voor ${year}.`,
+    );
 
   for (const [categoryName, subcategoriesForCategory] of categoryMap) {
     const value = stripIndents`\`\`\`py

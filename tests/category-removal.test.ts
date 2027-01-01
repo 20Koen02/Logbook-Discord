@@ -219,13 +219,13 @@ it("hides archived choices, blocks stale IDs and allows fresh names after New Ye
   expect(respond).toHaveBeenCalledWith([]);
   const board = async () =>
     (await generateScoreboardEmbed(f.client, book.guild.id)).toJSON().fields;
-  expect((await board())?.[0]?.value).toMatch(/Events:\s+1/);
+  expect((await board()) ?? []).toEqual([]);
   await addCategory.execute(f.interaction);
   expect(await db.$count(subcategories)).toBe(1);
   vi.setSystemTime(new Date("2026-12-31T23:00:00Z"));
   expect((await board()) ?? []).toEqual([]);
   await addCategory.execute(f.interaction);
   expect(await db.$count(subcategories)).toBe(2);
-  expect((await board()) ?? []).toEqual([]);
+  expect((await board())?.[0]?.value).toMatch(/Events:\s+0/);
   expect(await db.$count(logs)).toBe(1);
 });

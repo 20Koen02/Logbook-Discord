@@ -78,6 +78,8 @@ channel. Deletion handlers do not depend on message content being cached. See
 
 `/remove-categorie` and `/remove-subcategorie` archive after confirmation.
 Archiving a category also archives its children. Archived choices disappear
-from new logs and searches. Scoreboards show only subcategories with logs in
-the reported year, including archived ones. A name can be reused once it
-disappears from the current scoreboard. There is no restore command.
+from new logs, searches and the current scoreboard. The current scoreboard
+shows every active subcategory, including those with zero logs. Past scoreboards
+show only subcategories with logs that year, including archived ones.
+Archived names with logs this year can be reused next year. There is no
+restore command.
