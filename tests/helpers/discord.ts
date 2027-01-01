@@ -11,6 +11,7 @@ export function createDiscord(
       string,
       Pick<User, "id" | "username" | "displayAvatarURL">
     >,
+    ephemeral = null as boolean | null,
     year = null as number | null,
     interval = null as number | null,
     amount = 1,
@@ -77,6 +78,7 @@ export function createDiscord(
     options: {
       getString: (name: string) => strings[name] ?? null,
       getUser: (name: string) => users[name] ?? null,
+      getBoolean: (name: string) => (name === "ephemeral" ? ephemeral : null),
       getNumber: () => amount,
       getInteger: (name: string) =>
         name === "jaar" ? year : name === "interval" ? interval : amount,

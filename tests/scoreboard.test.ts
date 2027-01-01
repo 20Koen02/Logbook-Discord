@@ -1,3 +1,5 @@
+import { MessageFlags } from "discord.js";
+import scorebord from "../src/commands/main/scorebord.js";
 import setChannel from "../src/commands/admin/set-channel.js";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -12,6 +14,20 @@ import { createDiscord } from "./helpers/discord.js";
 
 describe("scoreboard", () => {
   beforeEach(() => freezeTime());
+  it.each([
+    { ephemeral: null, flags: MessageFlags.Ephemeral },
+    { ephemeral: true, flags: MessageFlags.Ephemeral },
+    { ephemeral: false, flags: undefined },
+  ])(
+    "sets /scorebord visibility with ephemeral=$ephemeral",
+    async ({ ephemeral, flags }) => {
+      const db = await createDatabase();
+      const f = createDiscord(db, { ephemeral });
+      await scorebord.execute(f.interaction);
+      expect(f.reply.mock.calls[0]![0].flags).toBe(flags);
+    },
+  );
+
   it("sums amounts, excludes unused subcategories, and separates categories and guilds", async () => {
     const db = await createDatabase();
     const book = await seedLogbook(db);

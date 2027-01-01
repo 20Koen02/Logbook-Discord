@@ -17,7 +17,12 @@ const command: SlashCommand = {
     .setName("scorebord")
     .setDescription("Lijst van categorieën met de totale score")
     .setContexts(InteractionContextType.Guild)
-    .addIntegerOption(reportYearOption),
+    .addIntegerOption(reportYearOption)
+    .addBooleanOption((option) =>
+      option
+        .setName("ephemeral")
+        .setDescription("Toon het scorebord alleen aan jezelf (standaard aan)"),
+    ),
 
   autocomplete: autocompleteReportYear,
 
@@ -27,7 +32,11 @@ const command: SlashCommand = {
       interaction.guildId!,
       interaction.options.getInteger("jaar"),
     );
-    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+    const ephemeral = interaction.options.getBoolean("ephemeral") ?? true;
+    await interaction.reply({
+      embeds: [embed],
+      flags: ephemeral ? MessageFlags.Ephemeral : undefined,
+    });
   },
 };
 
